@@ -69,6 +69,13 @@ public class MacroExpand {
      * stops there instead of growing each macro of a DNS answer of up to 64 KB into megabytes.
      */
     public static final int MAX_EXPLANATION_LENGTH = 1000;
+
+    /**
+     * The longest expanded domain-spec, before its truncation to 253 characters (RFC 7208 7.3): far above what the
+     * macros of a legitimate domain-spec give. A longer one is a permerror, and its expansion stops there instead
+     * of growing each macro of a record of up to 64 KB into the whole HELO or sender.
+     */
+    public static final int MAX_EXPANDED_DOMAIN_LENGTH = 8192;
     
     public static class RequireClientDomainException extends Exception {
 
@@ -387,10 +394,18 @@ public class MacroExpand {
             pos = expandMacro(input, macro, decodedValue, macroData, isExplanation);
             if (isExplanation) {
                 checkExplanationLength(decodedValue.length());
+            } else {
+                checkExpandedDomainLength(decodedValue.length());
             }
         }
 
         return decodedValue == null ? input : decodedValue.toString();
+    }
+
+    private static void checkExpandedDomainLength(int length) throws PermErrorException {
+        if (length > MAX_EXPANDED_DOMAIN_LENGTH) {
+            throw new PermErrorException("Expanded domain longer than " + MAX_EXPANDED_DOMAIN_LENGTH + " characters");
+        }
     }
 
     private static void checkExplanationLength(int length) throws PermErrorException {
