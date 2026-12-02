@@ -611,6 +611,19 @@ public abstract class SPFExecutorBaseTest {
     }
 
     @Test(timeout = 10000)
+    public void aDomainSpecExpandedPastTheLimitShouldBeAPermError() throws IOException {
+        String hostname = "longExpandedDomainSpec.spfexecutor.fake";
+        String helo = ("a".repeat(63) + ".").repeat(120) + "com";
+        FakeResolver fakeResolver = new FakeResolver();
+        fakeResolver.addRecord(longTxtRecord(hostname, "v=spf1 exists:" + "%{h}".repeat(16000) + " -all"));
+
+        SPF spf = createCustomSPF(new DNSServiceXBillImpl(fakeResolver));
+        SPFResult result = spf.checkSPF("1.2.3.4", "a_user@" + hostname, helo);
+
+        assertEquals(SPFErrorConstants.PERM_ERROR_CONV, result.getResult());
+    }
+
+    @Test(timeout = 10000)
     public void trustedForwarderShouldNotBeAddedToARedirectAfterANestedInclude() throws IOException {
         String hostname = "trustedForwarderRedirectAfterInclude.spfexecutor.fake";
         String child = "child." + TrustedForwarderPolicy.TRUSTED_FORWARDER_HOST;

@@ -158,11 +158,13 @@ public class MacroExpandTest extends TestCase {
         assertEquals("strong", defIp4me.expand("%{l1r-}", new rfcIP4MacroData(), MacroExpand.DOMAIN));
     }
 
-    public void testLongDomainSpecIsTruncatedWithoutOverflowingTheStack() throws PermErrorException {
-        String domain = defIp4me.expand("%{d}.".repeat(5000) + "com", new rfcIP4MacroData(), MacroExpand.DOMAIN);
-
-        assertTrue(domain.length() <= 253);
-        assertTrue(domain.endsWith(".email.example.com.com"));
+    public void testLongDomainSpecIsCheckedWithoutOverflowingTheStack() {
+        try {
+            // expanded past MAX_EXPANDED_DOMAIN_LENGTH
+            defIp4me.expand("%{d}.".repeat(5000) + "com", new rfcIP4MacroData(), MacroExpand.DOMAIN);
+            fail("a domain expanded past " + MacroExpand.MAX_EXPANDED_DOMAIN_LENGTH + " characters should be a permerror");
+        } catch (PermErrorException e) {
+        }
     }
 
     public void testLongDomainIsCutAfterTheFirstDotThatLeavesAtMost253Characters() throws PermErrorException {
@@ -262,6 +264,31 @@ public class MacroExpandTest extends TestCase {
             }
         }, MacroExpand.DOMAIN));
     }
+    public void testADomainUnderTheLimitIsExpandedThenTruncated() throws PermErrorException {
+        String domain = defIp4me.expand("%{d}.".repeat(400) + "example.net", new rfcIP4MacroData(), MacroExpand.DOMAIN);
+
+        // RFC 7208 7.3: the left-most labels are removed down to 253 characters
+        assertTrue(domain.length() <= 253);
+        assertTrue(domain.endsWith(".email.example.com.example.net"));
+    }
+
+    public void testADomainExpandedPastTheLimitIsAPermError() {
+        // each macro grows into a HELO of 643 characters
+        String longHelo = ("a".repeat(63) + ".").repeat(10) + "com";
+        String[] inputs = {"%{h}".repeat(2000), "%{h}.".repeat(2000) + "example.net", "%{hr}.".repeat(2000) + "example.net"};
+        for (String input : inputs) {
+            try {
+                defIp4me.expand(input, new rfcIP4MacroData() {
+                    public String getHostName() {
+                        return longHelo;
+                    }
+                }, MacroExpand.DOMAIN);
+                fail("a domain expanded past " + MacroExpand.MAX_EXPANDED_DOMAIN_LENGTH + " characters should be a permerror");
+            } catch (PermErrorException e) {
+            }
+        }
+    }
+
     public void testAnExplanationUnderTheLimitIsExpanded() throws PermErrorException {
         String explanation = defIp4me.expand("%{d} ".repeat(50), new rfcIP4MacroData(), MacroExpand.EXPLANATION);
 
