@@ -198,26 +198,26 @@ public class PTRMechanism extends GenericMechanism implements DNSServiceEnabled,
         }
         
 
-        if (domainList.size() > 0) {
-            String currentDomain = (String) domainList.remove(0);
-    
+        // check if the connecting ip is ip6. If so lookup AAAA record, else A record
+        int recordType = IPAddr.isIPV6(spfSession.getIpAddress()) ? DNSRequest.AAAA : DNSRequest.A;
+        while (!domainList.isEmpty()) {
+            String currentDomain = domainList.remove(0);
+
             DNSRequest dnsRequest;
-            // check if the connecting ip is ip6. If so lookup AAAA record
-            if (IPAddr.isIPV6(spfSession.getIpAddress())) {
-                // Get aaaa record for this
-                dnsRequest = new DNSRequest(currentDomain, DNSRequest.AAAA);
-            } else {
-                // Get a record for this
-                dnsRequest = new DNSRequest(currentDomain, DNSRequest.A);
+            try {
+                dnsRequest = new DNSRequest(currentDomain, recordType);
+            } catch (NoneException e) {
+                // a PTR name that is not a valid domain name, such as the root ".", cannot be validated: RFC 7208
+                // 5.5, it is skipped
+                continue;
             }
-            
+
             spfSession.setAttribute(ATTRIBUTE_CURRENT_DOMAIN, currentDomain);
-            
+
             return new DNSLookupContinuation(dnsRequest, PTRMechanism.this);
-        } else {
-            spfSession.setAttribute(Directive.ATTRIBUTE_MECHANISM_RESULT, Boolean.FALSE);
-            return null;
         }
+        spfSession.setAttribute(Directive.ATTRIBUTE_MECHANISM_RESULT, Boolean.FALSE);
+        return null;
 
     }
 
