@@ -1069,6 +1069,29 @@ public abstract class SPFExecutorBaseTest {
     }
 
     @Test(timeout = 10000)
+    public void anExpWhoseDomainSpecDoesNotExpandShouldKeepTheFail() throws IOException {
+        String hostname = "expnotexpanded.spfexecutor.fake";
+        String helo = ("a".repeat(63) + ".").repeat(120) + "com";
+        FakeResolver fakeResolver = new FakeResolver();
+        fakeResolver.addRecord(longTxtRecord(hostname, "v=spf1 -all exp=" + "%{h}.".repeat(200) + "com"));
+
+        SPFResult result = createCustomSPF(new DNSServiceXBillImpl(fakeResolver)).checkSPF("1.2.3.4", "a_user@" + hostname, helo);
+
+        assertEquals(SPFErrorConstants.FAIL_CONV, result.getResult());
+    }
+
+    @Test(timeout = 10000)
+    public void anExpWhoseDomainSpecDoesNotExpandAfterThePTRLookupShouldKeepTheFail() throws IOException {
+        String hostname = "expnotexpandedptr.spfexecutor.fake";
+        String helo = ("a".repeat(63) + ".").repeat(120) + "com";
+        FakeResolver fakeResolver = pMacroRecord(hostname, "v=spf1 -all exp=%{p}." + "%{h}.".repeat(200) + "com");
+
+        SPFResult result = createCustomSPF(new DNSServiceXBillImpl(fakeResolver)).checkSPF("1.2.3.4", "a_user@" + hostname, helo);
+
+        assertEquals(SPFErrorConstants.FAIL_CONV, result.getResult());
+    }
+
+    @Test(timeout = 10000)
     public void pMacroOfAnExplanationTextShouldNotCountInTheLookupLimit() throws IOException {
         String hostname = "pmacroexptext.spfexecutor.fake";
         // 10 a terms, then the explanation "from %{p}", expanded after the check

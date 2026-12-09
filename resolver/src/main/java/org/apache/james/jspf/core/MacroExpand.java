@@ -89,15 +89,29 @@ public class MacroExpand {
     public static final int MAX_DOMAIN_EXPANSION_WORK = 1 << 20;
     
     /**
+     * A domain-spec of a valid syntax whose macros do not expand into a domain, as when the values they take are too
+     * long or hold CR or LF characters
+     */
+    public static class ExpandedValueException extends PermErrorException {
+
+        private static final long serialVersionUID = 6302447391216870541L;
+
+        public ExpandedValueException(String message) {
+            super(message);
+        }
+
+    }
+
+    /**
      * The characters the macros of one expansion handled so far
      */
     private static final class ExpansionWork {
         private int characters;
 
-        void add(int count) throws PermErrorException {
+        void add(int count) throws ExpandedValueException {
             characters += count;
             if (characters > MAX_DOMAIN_EXPANSION_WORK) {
-                throw new PermErrorException("Macros expanded into more than " + MAX_DOMAIN_EXPANSION_WORK + " characters");
+                throw new ExpandedValueException("Macros expanded into more than " + MAX_DOMAIN_EXPANSION_WORK + " characters");
             }
         }
     }
@@ -366,7 +380,7 @@ public class MacroExpand {
 
         String domainName = expandMacroString(input, macroData, false);
         if (domainName.indexOf('\r') >= 0 || domainName.indexOf('\n') >= 0) {
-            throw new PermErrorException("Macro-expanded domain contains illegal CR or LF characters");
+            throw new ExpandedValueException("Macro-expanded domain contains illegal CR or LF characters");
         }
         // reduce to 253 characters at most, not counting a trailing dot, deleting subdomains from left
         // (RFC 7208 7.3): at once, after the first dot that leaves at most that many, or else after the last dot
@@ -441,7 +455,7 @@ public class MacroExpand {
             for (int i = 0; i < excess; i++) {
                 char c = decodedValue.charAt(i);
                 if (c == '\r' || c == '\n') {
-                    throw new PermErrorException("Macro-expanded domain contains illegal CR or LF characters");
+                    throw new ExpandedValueException("Macro-expanded domain contains illegal CR or LF characters");
                 }
             }
             decodedValue.delete(0, excess);

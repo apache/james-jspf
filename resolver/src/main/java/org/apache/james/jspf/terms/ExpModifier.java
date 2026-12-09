@@ -70,9 +70,10 @@ public class ExpModifier extends GenericModifier implements MacroExpandEnabled, 
 
 
     /**
-     * Below the lookups of the explanation: a TempErrorException of one, as when the time budget of the check is spent,
-     * drops the explanation and the check goes on with its result. RFC 7208 6.2: "if there are any DNS processing
-     * errors [...] proceed as if no exp modifier was given"
+     * Below the expansion and the lookups of the explanation: an error of one, as when the time budget of the check is
+     * spent or the values of the macros do not expand into a domain, drops the explanation and the check goes on with
+     * its result. RFC 7208 6.2: "if there are any DNS processing errors [...] proceed as if no exp modifier was given".
+     * Any other permerror, as a syntax error of the domain-spec, stays a permerror.
      */
     private static final class ExplanationErrorCatcher implements SPFChecker, SPFCheckerExceptionCatcher {
 
@@ -89,10 +90,11 @@ public class ExpModifier extends GenericModifier implements MacroExpandEnabled, 
          */
         public void onException(Throwable exception, SPFSession session)
                 throws PermErrorException, NoneException, TempErrorException, NeutralException {
-            if (exception instanceof TempErrorException) {
+            if (exception instanceof TempErrorException || exception instanceof MacroExpand.ExpandedValueException) {
                 LOGGER.debug("No explanation: {}", exception.getMessage());
                 session.setExplanation(null);
             } else if (exception instanceof PermErrorException) {
+                // as a syntax error of the domain-spec of exp=
                 throw (PermErrorException) exception;
             } else if (exception instanceof NoneException) {
                 throw (NoneException) exception;
