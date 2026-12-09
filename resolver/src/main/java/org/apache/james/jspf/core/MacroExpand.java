@@ -71,12 +71,37 @@ public class MacroExpand {
     public static final int MAX_EXPLANATION_LENGTH = 1000;
 
     /**
-     * The longest expanded domain-spec, before its truncation to 253 characters (RFC 7208 7.3): far above what the
-     * macros of a legitimate domain-spec give. A longer one is a permerror, and its expansion stops there instead
-     * of growing each macro of a record of up to 64 KB into the whole HELO or sender.
+     * The shortest tail of an expanded domain-spec kept while expanding, before its truncation to 253 characters
+     * (RFC 7208 7.3): far above what the macros of a legitimate domain-spec give. Past twice this length, the left
+     * part of the expansion is dropped, as the truncation would drop it, instead of growing each macro of a record of
+     * up to 64 KB into the whole HELO or sender. When the kept tail has no dot in its last 254 characters, the
+     * truncation keeps it whole: this is an invalid name, as the part after the last dot of the whole expansion is.
      */
     public static final int MAX_EXPANDED_DOMAIN_LENGTH = 8192;
+
+    /**
+     * The most characters the macros of one domain-spec or explanation may handle: each macro counts the length of
+     * its value, which it splits, reverses and URL-encodes whole, and the length of what it expands into. This leaves
+     * room for a dozen URL-encoded macros of the longest HELO or sender an SMTP line carries. A domain-spec that needs
+     * more is a permerror, and its expansion stops there instead of handling the whole HELO or sender for each macro
+     * of a record of up to 64 KB.
+     */
+    public static final int MAX_DOMAIN_EXPANSION_WORK = 1 << 20;
     
+    /**
+     * The characters the macros of one expansion handled so far
+     */
+    private static final class ExpansionWork {
+        private int characters;
+
+        void add(int count) throws PermErrorException {
+            characters += count;
+            if (characters > MAX_DOMAIN_EXPANSION_WORK) {
+                throw new PermErrorException("Macros expanded into more than " + MAX_DOMAIN_EXPANSION_WORK + " characters");
+            }
+        }
+    }
+
     public static class RequireClientDomainException extends Exception {
 
         private static final long serialVersionUID = 3834282981657676530L;
@@ -374,6 +399,7 @@ public class MacroExpand {
         // ABNF: macro-string = *( macro-expand / macro-literal ), walked by hand: a regex find per
         // macro-literal cost a Matcher.find and a String per character of every target
         StringBuilder decodedValue = null;
+        ExpansionWork work = new ExpansionWork();
         int pos = 0;
         while (pos < input.length()) {
             int macro = input.indexOf('%', pos);
@@ -391,20 +417,34 @@ public class MacroExpand {
                 decodedValue = new StringBuilder(input.length() + 32);
             }
             decodedValue.append(input, pos, literalsEnd);
-            pos = expandMacro(input, macro, decodedValue, macroData, isExplanation);
+            int lengthBefore = decodedValue.length();
+            pos = expandMacro(input, macro, decodedValue, macroData, isExplanation, work);
+            work.add(decodedValue.length() - lengthBefore);
             if (isExplanation) {
                 checkExplanationLength(decodedValue.length());
             } else {
-                checkExpandedDomainLength(decodedValue.length());
+                dropLeftOfExpandedDomain(decodedValue);
             }
         }
 
         return decodedValue == null ? input : decodedValue.toString();
     }
 
-    private static void checkExpandedDomainLength(int length) throws PermErrorException {
-        if (length > MAX_EXPANDED_DOMAIN_LENGTH) {
-            throw new PermErrorException("Expanded domain longer than " + MAX_EXPANDED_DOMAIN_LENGTH + " characters");
+    /**
+     * Only the right-most labels of a domain-spec survive its truncation (RFC 7208 7.3), which reads its last 254
+     * characters: past twice MAX_EXPANDED_DOMAIN_LENGTH, drop the left part of the expansion now, down to
+     * MAX_EXPANDED_DOMAIN_LENGTH, so that each character is moved at most once on average
+     */
+    private static void dropLeftOfExpandedDomain(StringBuilder decodedValue) throws PermErrorException {
+        if (decodedValue.length() > 2 * MAX_EXPANDED_DOMAIN_LENGTH) {
+            int excess = decodedValue.length() - MAX_EXPANDED_DOMAIN_LENGTH;
+            for (int i = 0; i < excess; i++) {
+                char c = decodedValue.charAt(i);
+                if (c == '\r' || c == '\n') {
+                    throw new PermErrorException("Macro-expanded domain contains illegal CR or LF characters");
+                }
+            }
+            decodedValue.delete(0, excess);
         }
     }
 
@@ -440,7 +480,8 @@ public class MacroExpand {
      * @return the position after the macro-expand
      * @throws PermErrorException when there is no valid macro-expand at start
      */
-    private int expandMacro(String input, int start, StringBuilder out, MacroData macroData, boolean isExplanation) throws PermErrorException, RequireClientDomainException {
+    private int expandMacro(String input, int start, StringBuilder out, MacroData macroData, boolean isExplanation,
+            ExpansionWork work) throws PermErrorException, RequireClientDomainException {
         if (start + 1 >= input.length()) {
             throw new PermErrorException("Invalid macro-expand at " + start + ": " + input);
         }
@@ -466,7 +507,7 @@ public class MacroExpand {
                 if (end < 0) {
                     throw new PermErrorException("Invalid macro-expand at " + start + ": " + input);
                 }
-                out.append(replaceCell(input.substring(start + 2, end), macroData, isExplanation));
+                out.append(replaceCell(input.substring(start + 2, end), macroData, isExplanation, work));
                 return end + 1;
             default:
                 throw new PermErrorException("Invalid macro-expand at " + start + ": " + input);
@@ -509,7 +550,8 @@ public class MacroExpand {
      *             Get thrown if an error in processing happen
      * @throws RequireClientDomain 
      */
-    private String replaceCell(String replaceValue, MacroData macroData, boolean isExplanation) throws PermErrorException, RequireClientDomainException {
+    private String replaceCell(String replaceValue, MacroData macroData, boolean isExplanation, ExpansionWork work)
+            throws PermErrorException, RequireClientDomainException {
 
         String variable = "";
         String domainNumber = "";
@@ -533,6 +575,8 @@ public class MacroExpand {
             } else {
                 variable = matchMacro(cellMatcher.group(), macroData);
             }
+            // the whole value is split, reversed and encoded, whatever part of it the macro keeps
+            work.add(variable.length());
             // Remove Macro code so that r macro code does not clash with r the
             // reverse modifier
             replaceValue = replaceValue.substring(1);
