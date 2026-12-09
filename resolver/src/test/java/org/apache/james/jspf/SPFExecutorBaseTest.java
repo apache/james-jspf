@@ -611,8 +611,21 @@ public abstract class SPFExecutorBaseTest {
     }
 
     @Test(timeout = 10000)
-    public void aDomainSpecExpandedPastTheLimitShouldBeAPermError() throws IOException {
+    public void aDomainSpecExpandedPastTheLimitShouldBeTruncated() throws IOException {
         String hostname = "longExpandedDomainSpec.spfexecutor.fake";
+        String helo = ("a".repeat(63) + ".").repeat(120) + "com";
+        FakeResolver fakeResolver = new FakeResolver();
+        fakeResolver.addRecord(longTxtRecord(hostname, "v=spf1 exists:" + "%{h}".repeat(50) + " -all"));
+
+        SPF spf = createCustomSPF(new DNSServiceXBillImpl(fakeResolver));
+        SPFResult result = spf.checkSPF("1.2.3.4", "a_user@" + hostname, helo);
+
+        assertEquals(SPFErrorConstants.FAIL_CONV, result.getResult());
+    }
+
+    @Test(timeout = 10000)
+    public void aDomainSpecWhoseMacrosExpandPastTheWorkLimitShouldBeAPermError() throws IOException {
+        String hostname = "longExpandedDomainSpecWork.spfexecutor.fake";
         String helo = ("a".repeat(63) + ".").repeat(120) + "com";
         FakeResolver fakeResolver = new FakeResolver();
         fakeResolver.addRecord(longTxtRecord(hostname, "v=spf1 exists:" + "%{h}".repeat(16000) + " -all"));
@@ -621,6 +634,46 @@ public abstract class SPFExecutorBaseTest {
         SPFResult result = spf.checkSPF("1.2.3.4", "a_user@" + hostname, helo);
 
         assertEquals(SPFErrorConstants.PERM_ERROR_CONV, result.getResult());
+    }
+
+    @Test(timeout = 10000)
+    public void manyMacrosKeepingALabelOfALongHeloShouldBeAPermError() throws IOException {
+        String hostname = "shortMacrosOfALongHelo.spfexecutor.fake";
+        String helo = ("a".repeat(63) + ".").repeat(120) + "com";
+        FakeResolver fakeResolver = new FakeResolver();
+        fakeResolver.addRecord(longTxtRecord(hostname, "v=spf1 exists:" + "%{h1}".repeat(13000) + " -all"));
+
+        SPF spf = createCustomSPF(new DNSServiceXBillImpl(fakeResolver));
+        SPFResult result = spf.checkSPF("1.2.3.4", "a_user@" + hostname, helo);
+
+        assertEquals(SPFErrorConstants.PERM_ERROR_CONV, result.getResult());
+    }
+
+    @Test(timeout = 10000)
+    public void aLongLocalPartInADomainSpecShouldBeTruncated() throws IOException {
+        String hostname = "longLocalPartInDomainSpec.spfexecutor.fake";
+        FakeResolver fakeResolver = new FakeResolver();
+        fakeResolver.addRecord(new TXTRecord(Name.fromString(hostname + "."), DClass.IN, 30L,
+            "v=spf1 exists:%{ir}.%{l1r+-}._spf.%{d} -all"));
+
+        SPF spf = createCustomSPF(new DNSServiceXBillImpl(fakeResolver));
+        SPFResult result = spf.checkSPF("1.2.3.4", "a".repeat(8170) + "@" + hostname, hostname);
+
+        assertEquals(SPFErrorConstants.FAIL_CONV, result.getResult());
+    }
+
+    @Test(timeout = 10000)
+    public void aLongLocalPartAndHeloInADomainSpecShouldBeTruncated() throws IOException {
+        String hostname = "longLocalPartAndHeloInDomainSpec.spfexecutor.fake";
+        String helo = ("a".repeat(63) + ".").repeat(78) + "com";
+        FakeResolver fakeResolver = new FakeResolver();
+        fakeResolver.addRecord(new TXTRecord(Name.fromString(hostname + "."), DClass.IN, 30L,
+            "v=spf1 exists:%{l}.%{h}.example.com -all"));
+
+        SPF spf = createCustomSPF(new DNSServiceXBillImpl(fakeResolver));
+        SPFResult result = spf.checkSPF("1.2.3.4", "a".repeat(5000) + "@" + hostname, helo);
+
+        assertEquals(SPFErrorConstants.FAIL_CONV, result.getResult());
     }
 
     @Test(timeout = 10000)

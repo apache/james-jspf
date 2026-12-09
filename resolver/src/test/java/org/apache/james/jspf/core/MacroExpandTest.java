@@ -158,13 +158,20 @@ public class MacroExpandTest extends TestCase {
         assertEquals("strong", defIp4me.expand("%{l1r-}", new rfcIP4MacroData(), MacroExpand.DOMAIN));
     }
 
-    public void testLongDomainSpecIsCheckedWithoutOverflowingTheStack() {
-        try {
-            // expanded past MAX_EXPANDED_DOMAIN_LENGTH
-            defIp4me.expand("%{d}.".repeat(5000) + "com", new rfcIP4MacroData(), MacroExpand.DOMAIN);
-            fail("a domain expanded past " + MacroExpand.MAX_EXPANDED_DOMAIN_LENGTH + " characters should be a permerror");
-        } catch (PermErrorException e) {
+    public void testLongDomainSpecIsTruncatedWithoutOverflowingTheStack() throws PermErrorException {
+        // expanded past MAX_EXPANDED_DOMAIN_LENGTH
+        String domain = defIp4me.expand("%{d}.".repeat(5000) + "com", new rfcIP4MacroData(), MacroExpand.DOMAIN);
+
+        assertEquals(truncated("email.example.com.".repeat(5000) + "com"), domain);
+    }
+
+    // RFC 7208 7.3, on the whole expansion
+    private static String truncated(String domain) {
+        if (domain.length() <= 253) {
+            return domain;
         }
+        int split = domain.indexOf('.', domain.length() - 254);
+        return domain.substring((split < 0 ? domain.lastIndexOf('.') : split) + 1);
     }
 
     public void testLongDomainIsCutAfterTheFirstDotThatLeavesAtMost253Characters() throws PermErrorException {
@@ -272,20 +279,79 @@ public class MacroExpandTest extends TestCase {
         assertTrue(domain.endsWith(".email.example.com.example.net"));
     }
 
-    public void testADomainExpandedPastTheLimitIsAPermError() {
+    public void testADomainExpandedPastTheLimitIsTruncated() throws PermErrorException {
         // each macro grows into a HELO of 643 characters
         String longHelo = ("a".repeat(63) + ".").repeat(10) + "com";
-        String[] inputs = {"%{h}".repeat(2000), "%{h}.".repeat(2000) + "example.net", "%{hr}.".repeat(2000) + "example.net"};
-        for (String input : inputs) {
-            try {
-                defIp4me.expand(input, new rfcIP4MacroData() {
+        String reversedHelo = "com." + ("a".repeat(63) + ".").repeat(9) + "a".repeat(63);
+        String[][] inputsAndExpansions = {
+            {"%{h}".repeat(700), longHelo.repeat(700)},
+            {"%{h}.".repeat(700) + "example.net", (longHelo + ".").repeat(700) + "example.net"},
+            {"%{hr}.".repeat(700) + "example.net", (reversedHelo + ".").repeat(700) + "example.net"}};
+        for (String[] inputAndExpansion : inputsAndExpansions) {
+            String domain = defIp4me.expand(inputAndExpansion[0], new rfcIP4MacroData() {
+                public String getHostName() {
+                    return longHelo;
+                }
+            }, MacroExpand.DOMAIN);
+
+            assertEquals(truncated(inputAndExpansion[1]), domain);
+        }
+    }
+
+    public void testADomainWhoseMacrosExpandPastTheWorkLimitIsAPermError() {
+        String longHelo = ("a".repeat(63) + ".").repeat(10) + "com";
+        try {
+            defIp4me.expand("%{h}.".repeat(MacroExpand.MAX_DOMAIN_EXPANSION_WORK / longHelo.length() + 1) + "com",
+                new rfcIP4MacroData() {
                     public String getHostName() {
                         return longHelo;
                     }
                 }, MacroExpand.DOMAIN);
-                fail("a domain expanded past " + MacroExpand.MAX_EXPANDED_DOMAIN_LENGTH + " characters should be a permerror");
-            } catch (PermErrorException e) {
+            fail("domain macros expanded past " + MacroExpand.MAX_DOMAIN_EXPANSION_WORK + " characters should be a permerror");
+        } catch (PermErrorException e) {
+        }
+    }
+
+    public void testMacrosThatKeepAFewLabelsOfALongValueCountTheWholeValue() {
+        String longHelo = ("a".repeat(63) + ".").repeat(120) + "com";
+        try {
+            defIp4me.expand("%{h1}".repeat(13000), new rfcIP4MacroData() {
+                public String getHostName() {
+                    return longHelo;
+                }
+            }, MacroExpand.DOMAIN);
+            fail("macros handling more than " + MacroExpand.MAX_DOMAIN_EXPANSION_WORK + " characters should be a permerror");
+        } catch (PermErrorException e) {
+        }
+    }
+
+    public void testManyShortMacrosAreTruncated() throws PermErrorException {
+        // each macro grows by "com", past twice MAX_EXPANDED_DOMAIN_LENGTH
+        String domain = defIp4me.expand("%{h1}.".repeat(13000) + "example.net", new rfcIP4MacroData(), MacroExpand.DOMAIN);
+
+        assertEquals(truncated("com.".repeat(13000) + "example.net"), domain);
+    }
+
+    public void testALongLocalPartIsTruncatedWithTheDomain() throws PermErrorException {
+        String localPart = "a".repeat(8170);
+        String domain = defIp4me.expand("%{ir}.%{l1r+-}._spf.%{d}", new rfcIP4MacroData() {
+            public String getCurrentSenderPart() {
+                return localPart;
             }
+        }, MacroExpand.DOMAIN);
+
+        assertEquals("_spf.email.example.com", domain);
+    }
+
+    public void testACRInTheDroppedPartOfADomainIsAPermError() {
+        try {
+            defIp4me.expand("%{l}." + "%{d}.".repeat(1000) + "com", new rfcIP4MacroData() {
+                public String getCurrentSenderPart() {
+                    return "a\rb";
+                }
+            }, MacroExpand.DOMAIN);
+            fail("a CR in a macro-expanded domain should be a permerror");
+        } catch (PermErrorException e) {
         }
     }
 
