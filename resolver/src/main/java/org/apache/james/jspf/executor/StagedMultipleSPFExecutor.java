@@ -48,8 +48,6 @@ public class StagedMultipleSPFExecutor implements SPFExecutor, Runnable {
 
         private static final long serialVersionUID = 5714025260393791651L;
         
-        private int waitingThreads = 0;
-
         /**
          * @see org.apache.james.jspf.executor.IResponseQueue#insertResponse(org.apache.james.jspf.executor.IResponse)
          */
@@ -62,18 +60,18 @@ public class StagedMultipleSPFExecutor implements SPFExecutor, Runnable {
          * @see org.apache.james.jspf.executor.IResponseQueue#removeResponse()
          */
         public synchronized IResponse removeResponse() {
-            if ( (size() - waitingThreads <= 0) ) {
-                try { waitingThreads++; wait();}
-                catch (InterruptedException e)  {
+            // wait() may return without a notify (spurious wakeup): only an interrupt ends the wait without a response
+            while (isEmpty()) {
+                try {
+                    wait();
+                } catch (InterruptedException e) {
                     // keep the interrupt for the caller, which stops on a null response
                     Thread.currentThread().interrupt();
+                    return null;
                 }
-                finally { waitingThreads--; }
             }
-            if (isEmpty()) {
-                return null;
-            }
-            return (IResponse)removeFirst();        }
+            return (IResponse) removeFirst();
+        }
 
     }
 
