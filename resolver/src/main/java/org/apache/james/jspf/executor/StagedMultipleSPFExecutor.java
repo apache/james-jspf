@@ -225,6 +225,10 @@ public class StagedMultipleSPFExecutor implements SPFExecutor, Runnable {
     private void onResponse(SPFSession session, FutureSPFResult result, IResponse resp) {
         DNSLookupContinuation cont = (DNSLookupContinuation) session.getAttribute(ATTRIBUTE_STAGED_EXECUTOR_CONTINUATION);
         try {
+            if (cont == null) {
+                // no lookup of this session is pending: end the check rather than leave its result pending
+                throw new TempErrorException("No pending DNS lookup for the response " + resp.getId());
+            }
             DNSResponse response;
             if (resp.getException() instanceof TempErrorException) {
                 // the time budget of the check is spent
