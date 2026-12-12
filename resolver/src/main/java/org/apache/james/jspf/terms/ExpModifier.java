@@ -59,6 +59,10 @@ public class ExpModifier extends GenericModifier implements MacroExpandEnabled, 
                 TempErrorException, NeutralException {
             try {
                 String exp = (String) spfData.getAttribute(ATTRIBUTE_EXPAND_EXPLANATION);
+                if (exp == null) {
+                    // no explanation to expand: RFC 7208 6.2, proceed as if no exp modifier was given
+                    return null;
+                }
                 String expandedExplanation = macroExpand.expand(exp, spfData, MacroExpand.EXPLANATION);
                 spfData.setExplanation(expandedExplanation);
             } catch (PermErrorException e) {

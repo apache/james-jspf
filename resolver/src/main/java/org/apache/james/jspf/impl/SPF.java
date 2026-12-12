@@ -84,7 +84,11 @@ public class SPF implements SPFChecker {
             SPF1Record spfRecord = (SPF1Record) spfData.getAttribute(SPF1Utils.ATTRIBUTE_SPF1_RECORD);
             // make sure we cleanup the record, for recursion support
             spfData.removeAttribute(SPF1Utils.ATTRIBUTE_SPF1_RECORD);
-            
+            if (spfRecord == null) {
+                // the policies gave no record, as when getPolicies() leaves out the NoSPFRecordFoundPolicy
+                throw new NoneException("No SPF record found for host: " + spfData.getCurrentDomain());
+            }
+
             LinkedList<SPFChecker> policyCheckers = new LinkedList<SPFChecker>();
             
             Iterator<SPFChecker> i = spfRecord.iterator();

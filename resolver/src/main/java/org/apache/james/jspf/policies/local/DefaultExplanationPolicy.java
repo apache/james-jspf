@@ -52,6 +52,10 @@ public final class DefaultExplanationPolicy implements PolicyPostFilter {
                 NoneException, TempErrorException,
                 NeutralException {
             String attExplanation = (String) spfData.getAttribute(ATTRIBUTE_DEFAULT_EXPLANATION_POLICY_EXPLANATION);
+            if (attExplanation == null) {
+                // no default explanation to expand: the result stays without one
+                return null;
+            }
             try {
                 String explanation = macroExpand.expand(attExplanation, spfData, MacroExpand.EXPLANATION);
                 
