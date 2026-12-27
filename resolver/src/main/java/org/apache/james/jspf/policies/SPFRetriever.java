@@ -41,6 +41,8 @@ import java.util.List;
  * Get the raw dns txt or spf entry which contains a spf entry
  */
 public class SPFRetriever implements SPFChecker {
+
+    private static final String VERSION_PREFIX = SPF1Constants.SPF_VERSION1 + " ";
     
     /**
      * The TXT records of the domain, where RFC 7208 4.4 looks the record up ("type TXT only"): when
@@ -127,7 +129,7 @@ public class SPFRetriever implements SPFChecker {
             String compare = all.next();
 
             // RFC 7208 4.5: a record begins with exactly "v=spf1", ended by a space or by the end of the record
-            if (compare.toLowerCase().startsWith(SPF1Constants.SPF_VERSION1 + " ") || compare.equalsIgnoreCase(SPF1Constants.SPF_VERSION1)) {
+            if (compare.regionMatches(true, 0, VERSION_PREFIX, 0, VERSION_PREFIX.length()) || compare.equalsIgnoreCase(SPF1Constants.SPF_VERSION1)) {
                 if (returnValue == null) {
                     returnValue = compare;
                 } else {

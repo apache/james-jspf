@@ -98,6 +98,8 @@ public class RFC4408SPF1Parser implements SPFRecordParser {
             + SPF1Constants.PASS + "\\" + SPF1Constants.FAIL + "\\"
             + SPF1Constants.NEUTRAL + "\\" + SPF1Constants.SOFTFAIL + "]";
 
+    private static final String VERSION_PREFIX = SPF1Constants.SPF_VERSION1 + " ";
+
     private Pattern termPattern = null;
 
     private int TERM_STEP_REGEX_QUALIFIER_POS;
@@ -251,7 +253,7 @@ public class RFC4408SPF1Parser implements SPFRecordParser {
             // a record without terms, as "v=spf1 " (RFC 7208 4.5)
             return result;
         }
-        if (!spfRecord.toLowerCase().startsWith(SPF1Constants.SPF_VERSION1 + " ")) {
+        if (!spfRecord.regionMatches(true, 0, VERSION_PREFIX, 0, VERSION_PREFIX.length())) {
             throw new NoneException("No valid SPF Record: " + spfRecord);
         }
 
