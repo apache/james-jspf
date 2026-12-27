@@ -306,6 +306,8 @@ public class SPF implements SPFChecker {
     
     private static final class DefaultSPFChecker implements SPFChecker, SPFCheckerExceptionCatcher {
 
+        private static final int MAX_LOGGED_LENGTH = 200;
+
         /**
          * @see org.apache.james.jspf.core.SPFChecker#checkSPF(org.apache.james.jspf.core.SPFSession)
          */
@@ -332,7 +334,9 @@ public class SPF implements SPFChecker {
             if (exception instanceof SPFResultException) {
                 result = ((SPFResultException) exception).getResult();
                 if (!SPFErrorConstants.NEUTRAL_CONV.equals(result)) {
-                    LOGGER.warn(exception.getMessage(),exception);
+                    // an expected end of a check, decided by the record or the DNS of the sender
+                    LOGGER.info("SPF {}: {}", result, SPF1Utils.abbreviate(exception.getMessage(), MAX_LOGGED_LENGTH));
+                    LOGGER.debug("SPF {}", result, exception);
                 }
             } else if(exception instanceof NoSuchDomainException) {
                 LOGGER.error(exception.getMessage(), exception);

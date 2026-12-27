@@ -59,6 +59,31 @@ public class SPF1Utils {
     }
 
     /**
+     * The longest part of a value quoted in a message
+     */
+    private static final int MAX_QUOTED_LENGTH = 100;
+
+    /**
+     * @param value a value to quote in a message, as a part of a record
+     * @return the value, or its first 100 characters and "..." when it is longer
+     */
+    public static String abbreviate(String value) {
+        return abbreviate(value, MAX_QUOTED_LENGTH);
+    }
+
+    /**
+     * @param value a value
+     * @param maxLength the longest length kept
+     * @return the value, or its first maxLength characters and "..." when it is longer
+     */
+    public static String abbreviate(String value, int maxLength) {
+        if (value == null || value.length() <= maxLength) {
+            return value;
+        }
+        return value.substring(0, maxLength) + "...";
+    }
+
+    /**
      * Check for valid FQDN
      * 
      * @param host The hostname to check

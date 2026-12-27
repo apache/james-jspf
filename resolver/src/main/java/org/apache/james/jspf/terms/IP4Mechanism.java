@@ -24,6 +24,7 @@ package org.apache.james.jspf.terms;
 import org.apache.james.jspf.core.DNSLookupContinuation;
 import org.apache.james.jspf.core.IPAddr;
 import org.apache.james.jspf.core.Inet6Util;
+import org.apache.james.jspf.core.SPF1Utils;
 import org.apache.james.jspf.core.SPFSession;
 import org.apache.james.jspf.core.exceptions.PermErrorException;
 
@@ -62,19 +63,19 @@ public class IP4Mechanism extends GenericMechanism {
         }
         String ipString = params.group(1);
         if (!isValidAddress(ipString)) {
-            throw new PermErrorException("Invalid Address: " + ipString);
+            throw new PermErrorException("Invalid Address: " + SPF1Utils.abbreviate(ipString));
         }
         int maskLength = getMaxCidr();
         if (params.groupCount() >= 2 && params.group(2) != null) {
             String maskLengthString = params.group(2);
             // the regex accepts any number of digits: more than 3 are invalid, and could overflow an int
             if (maskLengthString.length() > 3) {
-                throw new PermErrorException("Invalid CIDR: " + maskLengthString);
+                throw new PermErrorException("Invalid CIDR: " + SPF1Utils.abbreviate(maskLengthString));
             }
             maskLength = Integer.parseInt(maskLengthString);
 
             if (maskLength > getMaxCidr() || (maskLengthString.length() > 1 && maskLengthString.startsWith("0"))) {
-                throw new PermErrorException("Invalid CIDR: " + maskLengthString);
+                throw new PermErrorException("Invalid CIDR: " + SPF1Utils.abbreviate(maskLengthString));
             }
         }
         ip = createNetwork(ipString, maskLength);
