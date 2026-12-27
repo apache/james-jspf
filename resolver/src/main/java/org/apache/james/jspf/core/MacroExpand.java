@@ -286,7 +286,14 @@ public class MacroExpand {
     private static final String ATTRIBUTE_MACRO_EXPAND_CHECKED_RECORD = "MacroExpand.checkedRecord";
 
     /**
-     * Expand the input, or look up first the PTR names of the client address that %{p} needs. That lookup counts
+     * @return true when the input may hold a %{p} macro: always when it does
+     */
+    private static boolean usesClientDomain(String input) {
+        return input.contains("%{p") || input.contains("%{P");
+    }
+
+    /**
+     * Look up the PTR names of the client address when a %{p} of the input needs them. That lookup counts
      * against the limit of DNS-querying terms, except for an explanation.
      *
      * @see #checkExpand(String, SPFSession, boolean, boolean)
@@ -296,18 +303,19 @@ public class MacroExpand {
     }
 
     /**
-     * Expand the input, or look up first the PTR names of the client address that %{p} needs.
+     * Look up the PTR names of the client address when a %{p} of the input needs them. The input is not expanded
+     * otherwise: a syntax error of it is raised by its expansion.
      *
-     * @param input the domain-spec or explanation to expand
+     * @param input the domain-spec or explanation to be expanded
      * @param session the session
      * @param isExplanation true for an explanation
      * @param countsLookup true when the PTR lookup counts against the limit of 10 DNS-querying terms (RFC 7208
      *        4.6.4): for the terms that query DNS, not for exp=, looked up after the check
-     * @return the PTR lookup, or null when the input is expanded
+     * @return the PTR lookup, or null when the input can be expanded
      * @throws PermErrorException also when that PTR lookup goes past the limit
      */
     public DNSLookupContinuation checkExpand(String input, SPFSession session, boolean isExplanation, boolean countsLookup) throws PermErrorException, NoneException {
-        if (input != null) {
+        if (input != null && usesClientDomain(input) && session.getClientDomain() == null) {
             String host = this.expand(input, session, isExplanation);
             if (host == null) {
                 if (countsLookup) {
