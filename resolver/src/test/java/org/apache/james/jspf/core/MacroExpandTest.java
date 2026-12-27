@@ -255,13 +255,71 @@ public class MacroExpandTest extends TestCase {
                         }, MacroExpand.DOMAIN));
     }
 
-    public void testSplitKeepsTheEmptyParts() {
-        assertEquals(java.util.Arrays.asList("", "a", "", "b", ""), MacroExpand.split(".a..b.", "."));
-        assertEquals(java.util.Arrays.asList(""), MacroExpand.split("", "."));
+    private static String parts(String value, String delimiters, boolean reversed, int keptParts) {
+        StringBuilder out = new StringBuilder("x.");
+        if (reversed) {
+            MacroExpand.appendReversedParts(out, value, delimiters, keptParts);
+        } else {
+            MacroExpand.appendParts(out, value, delimiters, keptParts);
+        }
+        return out.substring(2);
     }
 
-    public void testSplitOnEachDelimiter() {
-        assertEquals(java.util.Arrays.asList("a", "b", "c", "d"), MacroExpand.split("a-b+c.d", ".-+"));
+    public void testPartsKeepTheEmptyOnes() {
+        assertEquals("a..b.", parts(".a..b.", ".", false, Integer.MAX_VALUE));
+        assertEquals("b..a.", parts(".a..b.", ".", true, Integer.MAX_VALUE));
+        assertEquals("", parts("", ".", false, Integer.MAX_VALUE));
+        assertEquals("", parts("", ".", true, 1));
+    }
+
+    public void testPartsAreSplitOnEachDelimiter() {
+        assertEquals("a.b.c.d", parts("a-b+c.d", ".-+", false, Integer.MAX_VALUE));
+        assertEquals("d.c.b.a", parts("a-b+c.d", ".-+", true, 4));
+        assertEquals("c.d", parts("a-b+c.d", ".-+", false, 2));
+        assertEquals("b.a", parts("a-b+c.d", ".-+", true, 2));
+    }
+
+    /**
+     * The former algorithm: a list of parts, reversed, then joined
+     */
+    private static String referenceParts(String value, String delimiters, boolean reversed, int keptParts) {
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        int start = 0;
+        for (int i = 0; i < value.length(); i++) {
+            if (delimiters.indexOf(value.charAt(i)) >= 0) {
+                parts.add(value.substring(start, i));
+                start = i + 1;
+            }
+        }
+        parts.add(value.substring(start));
+        if (reversed) {
+            java.util.Collections.reverse(parts);
+        }
+        StringBuilder joined = new StringBuilder();
+        for (String part : parts.subList(Math.max(0, parts.size() - keptParts), parts.size())) {
+            if (joined.length() > 0) {
+                joined.append('.');
+            }
+            joined.append(part);
+        }
+        return joined.toString();
+    }
+
+    public void testPartsAreThoseOfTheReference() {
+        java.util.Random random = new java.util.Random(7);
+        int[] kept = {1, 2, 3, 5, Integer.MAX_VALUE};
+        for (int i = 0; i < 100000; i++) {
+            StringBuilder value = new StringBuilder();
+            for (int j = random.nextInt(10); j > 0; j--) {
+                value.append("ab.-+".charAt(random.nextInt(5)));
+            }
+            String delimiters = random.nextBoolean() ? "." : "-+";
+            boolean reversed = random.nextBoolean();
+            int keptParts = kept[random.nextInt(kept.length)];
+            assertEquals(value + " " + delimiters + " " + reversed + " " + keptParts,
+                referenceParts(value.toString(), delimiters, reversed, keptParts),
+                parts(value.toString(), delimiters, reversed, keptParts));
+        }
     }
 
     public void testEmptyPartsAreKeptInTheExpansion() throws PermErrorException {

@@ -29,7 +29,6 @@ package org.apache.james.jspf.core;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 import org.apache.james.jspf.core.exceptions.NeutralException;
@@ -592,7 +591,7 @@ public class MacroExpand {
                 if (end < 0) {
                     throw new PermErrorException("Invalid macro-expand at " + start + ": " + SPF1Utils.abbreviate(input));
                 }
-                out.append(replaceCell(input, start + 2, end, macroData, isExplanation, work));
+                replaceCell(input, start + 2, end, macroData, isExplanation, work, out);
                 return end + 1;
             default:
                 throw new PermErrorException("Invalid macro-expand at " + start + ": " + SPF1Utils.abbreviate(input));
@@ -634,13 +633,14 @@ public class MacroExpand {
      *            The position of its macro-letter
      * @param end
      *            The position of its closing "}"
-     * @return The expansion of the macro
+     * @param out
+     *            Where the expansion of the macro is appended
      * @throws PermErrorException
      *             Get thrown if an error in processing happen
      * @throws RequireClientDomain 
      */
-    private String replaceCell(String input, int start, int end, MacroData macroData, boolean isExplanation, ExpansionWork work)
-            throws PermErrorException, RequireClientDomainException {
+    private void replaceCell(String input, int start, int end, MacroData macroData, boolean isExplanation, ExpansionWork work,
+            StringBuilder out) throws PermErrorException, RequireClientDomainException {
 
         char letter = input.charAt(start);
         if (!isExplanation && EXPLANATION_ONLY_LETTERS.indexOf(letter) >= 0) {
@@ -672,11 +672,11 @@ public class MacroExpand {
         }
         String delimiters = pos < end ? input.substring(pos, end) : ".";
 
-        ArrayList<String> data = split(variable, delimiters);
         if (isReversed) {
-            Collections.reverse(data);
+            appendReversedParts(out, variable, delimiters, keptParts);
+        } else {
+            appendParts(out, variable, delimiters, keptParts);
         }
-        return subset(data, keptParts);
     }
 
     /**
@@ -777,53 +777,58 @@ public class MacroExpand {
     }
 
     /**
-     * Create an ArrayList by the given String. The String get splitted by given
-     * delimeters and one entry in the Array will be made for each splited
-     * String
-     * 
-     * @param data
-     *            The String we want to put in the Array
-     * @param delimeters
-     *            The delimeter we want to use to split the String
-     * @return ArrayList which contains the String parts
+     * Append the right-most parts of a value, joined with dots. The empty parts between two delimiters, or at the end,
+     * are kept (RFC 7208 7.3), not the ones the expansion would start with.
+     *
+     * @param out
+     *            Where the parts are appended
+     * @param value
+     *            The value, split into parts at each delimiter
+     * @param delimiters
+     *            The delimiters
+     * @param keptParts
+     *            The number of parts to append, all of them when there are less
      */
-    static ArrayList<String> split(String data, String delimeters) {
-
-        ArrayList<String> splitParts = new ArrayList<String>();
-        int start = 0;
-        for (int i = 0; i < data.length(); i++) {
-            if (delimeters.indexOf(data.charAt(i)) >= 0) {
-                // the empty parts between two delimiters, or at an end, are kept (RFC 7208 7.3)
-                splitParts.add(data.substring(start, i));
-                start = i + 1;
+    static void appendParts(StringBuilder out, String value, String delimiters, int keptParts) {
+        int start = value.length();
+        for (int parts = 0; start > 0; start--) {
+            if (delimiters.indexOf(value.charAt(start - 1)) >= 0 && ++parts == keptParts) {
+                break;
             }
         }
-        splitParts.add(data.substring(start));
-        return splitParts;
+        int expansionStart = out.length();
+        for (int i = start; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (delimiters.indexOf(c) < 0) {
+                out.append(c);
+            } else if (out.length() > expansionStart) {
+                out.append('.');
+            }
+        }
     }
 
     /**
-     * Convert a ArrayList to a String which holds the entries seperated by dots
-     * 
-     * @param data The ArrayList which should be converted
-     * @param length The ArrayLength
-     * @return A String which holds all entries seperated by dots
+     * Append the parts of a value as {@link #appendParts} does, once their order is reversed
      */
-    private String subset(ArrayList<String> data, int length) {
-
-        StringBuilder buildString = new StringBuilder();
-        if (data.size() < length) {
-            length = data.size();
-        }
-        int start = data.size() - length;
-        for (int i = start; i < data.size(); i++) {
-            if (buildString.length() > 0) {
-                buildString.append(".");
+    static void appendReversedParts(StringBuilder out, String value, String delimiters, int keptParts) {
+        // the right-most parts, once reversed, are the first ones
+        int end = 0;
+        for (int parts = 0; end < value.length(); end++) {
+            if (delimiters.indexOf(value.charAt(end)) >= 0 && ++parts == keptParts) {
+                break;
             }
-            buildString.append(data.get(i));
         }
-        return buildString.toString();
-
+        int expansionStart = out.length();
+        int partEnd = end;
+        for (int i = end - 1; i >= -1; i--) {
+            if (i < 0 || delimiters.indexOf(value.charAt(i)) >= 0) {
+                if (out.length() > expansionStart) {
+                    out.append('.');
+                }
+                out.append(value, i + 1, partEnd);
+                partEnd = i;
+            }
+        }
     }
 
     /**
