@@ -25,11 +25,11 @@ import org.apache.james.jspf.core.exceptions.TempErrorException;
 import org.xbill.DNS.Name;
 import org.xbill.DNS.TextParseException;
 
+import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Stack;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
@@ -140,7 +140,8 @@ public class SPFSession implements MacroData {
     
     private Map<String,Object> attributes = new HashMap<String,Object>();
     
-    private Stack<SPFChecker> checkers = new Stack<SPFChecker>();
+    // not synchronized: a check runs on one thread at a time, as the rest of the session
+    private final ArrayDeque<SPFChecker> checkers = new ArrayDeque<SPFChecker>();
     
     private String currentResultExpanded;
     
@@ -510,12 +511,7 @@ public class SPFSession implements MacroData {
      * @return the last checker
      */
     public SPFChecker popChecker() {
-        if (checkers.isEmpty()) {
-            return null;
-        } else {
-            SPFChecker checker = checkers.pop();
-            return checker;
-        }
+        return checkers.poll();
     }
 
     public SPFChecker popChecker(Predicate<SPFChecker> predicate) {
