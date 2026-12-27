@@ -46,7 +46,9 @@ public interface DNSService {
      * Try to get all domain names for the running host
      * 
      * @return names A List contains all domain names which could resolved
+     * @deprecated no longer used: the domain name of %{r} is the one given to SPF.setReceivingDomain
      */
+    @Deprecated
     public List<String> getLocalDomainNames();
 
     /**

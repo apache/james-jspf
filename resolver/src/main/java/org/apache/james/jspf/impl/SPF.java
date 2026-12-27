@@ -250,6 +250,8 @@ public class SPF implements SPFChecker {
 
     private int maxVoidLookups = SPFSession.DEFAULT_MAX_VOID_LOOKUPS;
 
+    private String receivingDomain = null;
+
     /**
      * Creates an instance with the provided dnsService and executor.
      *
@@ -375,6 +377,7 @@ public class SPF implements SPFChecker {
         synchronized (this) {
             spfData.setMaxVoidLookups(maxVoidLookups);
             spfData.setTimeBudget(timeBudgetMillis);
+            spfData.setReceivingDomain(receivingDomain);
         }
       
 
@@ -502,6 +505,16 @@ public class SPF implements SPFChecker {
      */
     public synchronized void setMaxVoidLookups(int maxVoidLookups) {
         this.maxVoidLookups = maxVoidLookups;
+    }
+
+    /**
+     * Set the domain name of the host performing the checks, that the %{r} macro of an explanation expands into
+     * (RFC 7208 7.3). The default is null: %{r} expands into "unknown".
+     *
+     * @param receivingDomain the domain name, as the one the SMTP server announces, or null
+     */
+    public synchronized void setReceivingDomain(String receivingDomain) {
+        this.receivingDomain = receivingDomain;
     }
 
     /**
