@@ -54,20 +54,17 @@ public final class InitialChecksPolicy implements SPFChecker {
     }
 
     /**
-     * @param domain a domain
+     * @param domain a domain, in its text form: an escaped character counts for one
      * @return true if one of its labels is longer than 63 characters
      */
     private static boolean hasTooLongLabel(String domain) {
-        int start = 0;
-        while (start <= domain.length()) {
-            int end = domain.indexOf('.', start);
-            if (end < 0) {
-                end = domain.length();
-            }
-            if (end - start > 63) {
+        int labelLength = 0;
+        for (int i = 0; i < domain.length(); i = SPF1Utils.nextNameCharacter(domain, i)) {
+            if (domain.charAt(i) == '.') {
+                labelLength = 0;
+            } else if (++labelLength > 63) {
                 return true;
             }
-            start = end + 1;
         }
         return false;
     }

@@ -240,9 +240,9 @@ public class MacroExpandTest extends TestCase {
                             }
                         }, MacroExpand.DOMAIN));
 
-        // not sure if \ is allowed in email, but anyway make sure we correctly handle also backslash.
+        // a \ of the local part is escaped, as the expansion is a domain name in its text form
         assertEquals(
-                "+exists:CL.192.0.2.3.FR.tes\\t{$LNAME}@email.example.com.spf.test.com",
+                "+exists:CL.192.0.2.3.FR.tes\\\\t{$LNAME}@email.example.com.spf.test.com",
                 defIp4me.expand("+exists:CL.%{i}.FR.%{s}.spf.test.com",
                         new rfcIP4MacroData() {
                             public String getMailFrom() {
@@ -528,5 +528,80 @@ public class MacroExpandTest extends TestCase {
             valid += expected ? 1 : 0;
         }
         assertTrue(valid > 10000);
+    }
+
+    private static java.util.List<String> labels(String name) throws Exception {
+        org.xbill.DNS.Name parsed = org.xbill.DNS.Name.fromString(name, org.xbill.DNS.Name.root);
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        for (int i = 0; i < parsed.labels() - 1; i++) {
+            byte[] label = parsed.getLabel(i);
+            labels.add(new String(label, 1, label.length - 1, java.nio.charset.StandardCharsets.ISO_8859_1));
+        }
+        return labels;
+    }
+
+    private String expandWithLocalPart(String input, String localPart) throws PermErrorException {
+        return defIp4me.expand(input, new rfcIP4MacroData() {
+            public String getCurrentSenderPart() {
+                return localPart;
+            }
+        }, MacroExpand.DOMAIN);
+    }
+
+    public void testABackslashStaysInItsLabel() throws Exception {
+        assertEquals(java.util.Arrays.asList("x\\", "_spf", "example", "com"),
+            labels(expandWithLocalPart("%{l1r+}._spf.example.com", "x\\+")));
+        assertEquals(java.util.Arrays.asList("a\\", "b", "example", "com"),
+            labels(expandWithLocalPart("%{l}.example.com", "a\\.b")));
+        assertEquals(java.util.Arrays.asList("a\\046b", "example", "com"),
+            labels(expandWithLocalPart("%{l}.example.com", "a\\046b")));
+    }
+
+    public void testTheCurrentDomainIsNotEscapedAgain() throws PermErrorException {
+        String included = expandWithLocalPart("%{l}.example.com", "a\\b");
+        assertEquals("a\\\\b.example.com", included);
+        assertEquals("_spf.a\\\\b.example.com", defIp4me.expand("_spf.%{d}", new rfcIP4MacroData() {
+            public String getCurrentDomain() {
+                return included;
+            }
+        }, MacroExpand.DOMAIN));
+    }
+
+    private String expandWithClientDomain(String input, String clientDomain) throws PermErrorException {
+        return defIp4me.expand(input, new rfcIP4MacroData() {
+            public String getClientDomain() {
+                return clientDomain;
+            }
+        }, MacroExpand.DOMAIN);
+    }
+
+    public void testThePtrNameIsNotEscapedAgain() throws Exception {
+        assertEquals("my\\032host.example.com._allow.example.org",
+            expandWithClientDomain("%{p}._allow.example.org", "my\\032host.example.com"));
+        assertEquals(java.util.Arrays.asList("com", "example", "a.b", "org"),
+            labels(expandWithClientDomain("%{pr}.org", "a\\.b.example.com")));
+        assertEquals(java.util.Arrays.asList("com", "example", "a\\", "org"),
+            labels(expandWithClientDomain("%{pr}.org", "a\\\\.example.com")));
+        assertEquals(java.util.Arrays.asList("a.b", "example", "com"),
+            labels(expandWithClientDomain("%{p3}", "x.a\\.b.example.com")));
+    }
+
+    public void testAnEscapedCharacterCountsForOneInTheTruncation() throws Exception {
+        String label = "%{l}." + "a".repeat(63) + "." + "b".repeat(63) + "." + "c".repeat(63);
+        // 60 + 3 * 64 = 252 characters, 257 once the backslashes are escaped
+        String localPart = "\\\\\\\\\\" + "x".repeat(55);
+        assertEquals(localPart, labels(expandWithLocalPart(label, localPart)).get(0));
+        // 254 characters: the left-most label is removed
+        assertEquals("a".repeat(63), labels(expandWithLocalPart(label, localPart + "xx")).get(0));
+        assertEquals(localPart + "x", labels(expandWithLocalPart(label + ".", localPart + "x")).get(0));
+    }
+
+    public void testALongValueIsNotCutInsideAnEscape() throws Exception {
+        for (int length = 8190; length < 8200; length++) {
+            assertEquals("example.com",
+                expandWithLocalPart("%{l}.example.com", "\\".repeat(length)));
+            assertEquals("example.com",
+                expandWithLocalPart("%{l}.example.com", "x" + "\\".repeat(length)));
+        }
     }
 }

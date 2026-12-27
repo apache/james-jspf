@@ -69,6 +69,11 @@ public class InitialChecksPolicyTest {
 
         session.setCurrentDomain(LABEL + ".example.net");
         policy.checkSPF(session);
+        // an escaped character counts for one, and an escaped dot separates no labels
+        session.setCurrentDomain("\\\\\\032\\." + LABEL.substring(3) + ".example.net");
+        policy.checkSPF(session);
+        session.setCurrentDomain("a\\." + LABEL.substring(1) + ".example.net");
+        assertNone(session);
         session.setCurrentDomain("spf." + LABEL + "a");
         assertNone(session);
     }
