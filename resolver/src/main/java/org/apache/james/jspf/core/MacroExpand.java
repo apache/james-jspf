@@ -375,7 +375,7 @@ public class MacroExpand {
         LOGGER.debug("Start expand domain: {}", input);
 
         if (!domainSpecPattern.matcher(input).matches()) {
-            throw new PermErrorException("Invalid DomainSpec: "+input);
+            throw new PermErrorException("Invalid DomainSpec: " + SPF1Utils.abbreviate(input));
         }
 
         String domainName = expandMacroString(input, macroData, false);
@@ -477,7 +477,7 @@ public class MacroExpand {
         for (int i = start; i < end; i++) {
             char c = input.charAt(i);
             if (c < 0x21 || c > 0x7e || c == '%') {
-                throw new PermErrorException("Invalid macro-literal at " + i + ": " + input);
+                throw new PermErrorException("Invalid macro-literal at " + i + ": " + SPF1Utils.abbreviate(input));
             }
         }
     }
@@ -497,7 +497,7 @@ public class MacroExpand {
     private int expandMacro(String input, int start, StringBuilder out, MacroData macroData, boolean isExplanation,
             ExpansionWork work) throws PermErrorException, RequireClientDomainException {
         if (start + 1 >= input.length()) {
-            throw new PermErrorException("Invalid macro-expand at " + start + ": " + input);
+            throw new PermErrorException("Invalid macro-expand at " + start + ": " + SPF1Utils.abbreviate(input));
         }
         switch (input.charAt(start + 1)) {
             /*
@@ -519,12 +519,12 @@ public class MacroExpand {
             case '{':
                 int end = macroCellEnd(input, start + 2);
                 if (end < 0) {
-                    throw new PermErrorException("Invalid macro-expand at " + start + ": " + input);
+                    throw new PermErrorException("Invalid macro-expand at " + start + ": " + SPF1Utils.abbreviate(input));
                 }
                 out.append(replaceCell(input.substring(start + 2, end), macroData, isExplanation, work));
                 return end + 1;
             default:
-                throw new PermErrorException("Invalid macro-expand at " + start + ": " + input);
+                throw new PermErrorException("Invalid macro-expand at " + start + ": " + SPF1Utils.abbreviate(input));
         }
     }
 
@@ -595,7 +595,7 @@ public class MacroExpand {
             // reverse modifier
             replaceValue = replaceValue.substring(1);
         } else {
-            throw new PermErrorException("MacroLetter not found: "+replaceValue);
+            throw new PermErrorException("MacroLetter not found: " + SPF1Utils.abbreviate(replaceValue));
         }
 
         // Find number of domains to use

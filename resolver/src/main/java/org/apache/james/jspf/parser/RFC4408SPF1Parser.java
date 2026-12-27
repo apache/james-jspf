@@ -22,6 +22,7 @@ package org.apache.james.jspf.parser;
 
 import org.apache.james.jspf.core.SPF1Constants;
 import org.apache.james.jspf.core.SPF1Record;
+import org.apache.james.jspf.core.SPF1Utils;
 import org.apache.james.jspf.core.SPFRecordParser;
 import org.apache.james.jspf.core.exceptions.NeutralException;
 import org.apache.james.jspf.core.exceptions.NoneException;
@@ -244,7 +245,7 @@ public class RFC4408SPF1Parser implements SPFRecordParser {
     public SPF1Record parse(String spfRecord) throws PermErrorException,
             NoneException, NeutralException {
 
-        LOGGER.debug("Start parsing SPF-Record: " + spfRecord);
+        LOGGER.debug("Start parsing SPF-Record: {}", spfRecord);
 
         SPF1Record result = new SPF1Record();
 
@@ -254,7 +255,7 @@ public class RFC4408SPF1Parser implements SPFRecordParser {
             return result;
         }
         if (!spfRecord.regionMatches(true, 0, VERSION_PREFIX, 0, VERSION_PREFIX.length())) {
-            throw new NoneException("No valid SPF Record: " + spfRecord);
+            throw new NoneException("No valid SPF Record: " + SPF1Utils.abbreviate(spfRecord));
         }
 
         // cycle terms
@@ -263,9 +264,8 @@ public class RFC4408SPF1Parser implements SPFRecordParser {
         for (String term : splitTerms(spfRecord)) {
             termMatcher.reset(term);
             if (!termMatcher.matches()) {
-                throw new PermErrorException("Term [" + term
-                        + "] is not syntactically valid: "
-                        + termPattern.pattern());
+                throw new PermErrorException("Term [" + SPF1Utils.abbreviate(term)
+                        + "] is not syntactically valid");
             }
 
             // true if we matched a modifier, false if we matched a
@@ -280,7 +280,7 @@ public class RFC4408SPF1Parser implements SPFRecordParser {
                     while (it.hasNext()) {
                         if (it.next().getClass().equals(mod.getClass())) {
                             throw new PermErrorException("More than one "
-                                    + termMatcher.group(TERM_STEP_REGEX_MODIFIER_POS)
+                                    + SPF1Utils.abbreviate(termMatcher.group(TERM_STEP_REGEX_MODIFIER_POS))
                                     + " found in SPF-Record");
                         }
                     }

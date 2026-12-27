@@ -96,7 +96,7 @@ public final class InitialChecksPolicy implements SPFChecker {
             // Initial checks (spec 4.3)
             String currentDomain = spfData.getCurrentDomain();
             if (currentDomain != null && hasTooLongLabel(currentDomain)) {
-                throw new NoneException("Domain "+currentDomain+" is malformed (label longer than 63 characters)");
+                throw new NoneException("Domain " + SPF1Utils.abbreviate(currentDomain) + " is malformed (label longer than 63 characters)");
             }
 
             if (senderDomainChecked) {
