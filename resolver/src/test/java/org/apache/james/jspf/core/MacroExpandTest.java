@@ -453,4 +453,22 @@ public class MacroExpandTest extends TestCase {
             assertEquals(input.toString(), expected, actual);
         }
     }
+
+    public void testIsDomainSpecReadsTheLanguageOfItsRegex() {
+        java.util.regex.Pattern regex = java.util.regex.Pattern.compile(SPFTermsRegexps.DOMAIN_SPEC_REGEX);
+        String[] tokens = {"a", "Z", "7", "-", ".", ".", "_", "%", "{", "}", "%{d}", "%{ir-.}", "%{l12r+}", "%{c}", "%{k}",
+            "%%", "%_", "%-", ".com", ".com.", ".1", " ", "\t", "\u00e9", "\u0661", "/", "~", "\u007f", "\n"};
+        java.util.Random random = new java.util.Random(20);
+        int valid = 0;
+        for (int i = 0; i < 200000; i++) {
+            StringBuilder input = new StringBuilder();
+            for (int j = random.nextInt(8); j > 0; j--) {
+                input.append(tokens[random.nextInt(tokens.length)]);
+            }
+            boolean expected = regex.matcher(input).matches();
+            assertEquals(input.toString(), expected, MacroExpand.isDomainSpec(input.toString()));
+            valid += expected ? 1 : 0;
+        }
+        assertTrue(valid > 10000);
+    }
 }
