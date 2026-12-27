@@ -45,4 +45,33 @@ public class SPFRecordCheckerTest {
 
         assertEquals(SPFErrorConstants.NONE_CONV, result.getResult());
     }
+
+    @Test
+    public void getPoliciesShouldFollowTheConfiguration() throws Exception {
+        SPF spf = new SPF(new DNSServiceXBillImpl(new FakeResolver()));
+        int defaultSize = spf.getPolicies().size();
+
+        spf.setUseBestGuess(true);
+        assertEquals(defaultSize + 1, spf.getPolicies().size());
+        spf.setUseTrustedForwarder(true);
+        assertEquals(defaultSize + 2, spf.getPolicies().size());
+        spf.getFallbackPolicy();
+        assertEquals(defaultSize + 3, spf.getPolicies().size());
+        spf.getOverridePolicy();
+        assertEquals(defaultSize + 4, spf.getPolicies().size());
+        spf.setUseBestGuess(false);
+        spf.setUseTrustedForwarder(false);
+        assertEquals(defaultSize + 2, spf.getPolicies().size());
+    }
+
+    @Test
+    public void changingTheReturnedPoliciesShouldNotChangeTheNextOnes() throws Exception {
+        SPF spf = new SPF(new DNSServiceXBillImpl(new FakeResolver()));
+        LinkedList<SPFChecker> policies = spf.getPolicies();
+        LinkedList<SPFChecker> expected = new LinkedList<>(policies);
+
+        policies.clear();
+
+        assertEquals(expected, spf.getPolicies());
+    }
 }
