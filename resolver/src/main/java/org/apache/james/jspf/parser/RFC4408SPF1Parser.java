@@ -258,8 +258,10 @@ public class RFC4408SPF1Parser implements SPFRecordParser {
         }
 
         // cycle terms
+        // one matcher for all the terms, local as the parser is shared: it holds the groups of every kind of term
+        Matcher termMatcher = termPattern.matcher("");
         for (String term : splitTerms(spfRecord)) {
-            Matcher termMatcher = termPattern.matcher(term);
+            termMatcher.reset(term);
             if (!termMatcher.matches()) {
                 throw new PermErrorException("Term [" + term
                         + "] is not syntactically valid: "
@@ -268,10 +270,7 @@ public class RFC4408SPF1Parser implements SPFRecordParser {
 
             // true if we matched a modifier, false if we matched a
             // directive
-            String modifierString = termMatcher
-                    .group(TERM_STEP_REGEX_MODIFIER_POS);
-
-            if (modifierString != null) {
+            if (termMatcher.start(TERM_STEP_REGEX_MODIFIER_POS) >= 0) {
                 // MODIFIER
                 Modifier mod = (Modifier) lookupAndCreateTerm(termMatcher,
                         TERM_STEP_REGEX_MODIFIER_POS);
@@ -281,7 +280,7 @@ public class RFC4408SPF1Parser implements SPFRecordParser {
                     while (it.hasNext()) {
                         if (it.next().getClass().equals(mod.getClass())) {
                             throw new PermErrorException("More than one "
-                                    + modifierString
+                                    + termMatcher.group(TERM_STEP_REGEX_MODIFIER_POS)
                                     + " found in SPF-Record");
                         }
                     }
@@ -348,7 +347,7 @@ public class RFC4408SPF1Parser implements SPFRecordParser {
     private Object lookupAndCreateTerm(Matcher res, int start)
             throws PermErrorException {
         for (int k = start + 1; k < res.groupCount(); k++) {
-            if (res.group(k) != null && k != TERM_STEP_REGEX_QUALIFIER_POS) {
+            if (res.start(k) >= 0 && k != TERM_STEP_REGEX_QUALIFIER_POS) {
                 TermDefinition c = (TermDefinition) matchResultPositions.get(k);
                 Configuration subres = new MatcherBasedConfiguration(res, k, c
                         .getMatchSize());
