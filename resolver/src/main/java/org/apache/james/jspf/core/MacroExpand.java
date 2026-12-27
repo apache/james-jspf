@@ -45,8 +45,6 @@ import org.slf4j.LoggerFactory;
 public class MacroExpand {
     private static final Logger LOGGER = LoggerFactory.getLogger(MacroExpand.class);
 
-    private Pattern domainSpecPattern;
-
     private Pattern macroLettersPattern;
 
     private Pattern macroLettersExpPattern;
@@ -203,7 +201,6 @@ public class MacroExpand {
      * @param dnsProbe the dns service to use
      */
     public MacroExpand(DNSService dnsProbe) {
-        domainSpecPattern = Pattern.compile(SPFTermsRegexps.DOMAIN_SPEC_REGEX);
         // The macro letters pattern
         macroLettersExpPattern = Pattern.compile(SPFTermsRegexps.MACRO_LETTER_PATTERN_EXP);
         macroLettersPattern = Pattern.compile(SPFTermsRegexps.MACRO_LETTER_PATTERN);
@@ -382,7 +379,7 @@ public class MacroExpand {
 
         LOGGER.debug("Start expand domain: {}", input);
 
-        if (!domainSpecPattern.matcher(input).matches()) {
+        if (!isDomainSpec(input)) {
             throw new PermErrorException("Invalid DomainSpec: " + SPF1Utils.abbreviate(input));
         }
 
@@ -476,6 +473,83 @@ public class MacroExpand {
         }
     }
 
+    private static boolean isMacroLiteral(char c) {
+        return c >= 0x21 && c <= 0x7e && c != '%';
+    }
+
+    /**
+     * ABNF: domain-spec = macro-string domain-end, with domain-end = ( "." toplabel [ "." ] ) / macro-expand
+     *
+     * The language of SPFTermsRegexps.DOMAIN_SPEC_REGEX, read in one pass without a regex.
+     */
+    static boolean isDomainSpec(String input) {
+        int length = input.length();
+        int pos = 0;
+        // the start of the macro-literals after the last macro-expand
+        int literalsStart = 0;
+        while (pos < length) {
+            char c = input.charAt(pos);
+            if (c == '%') {
+                pos = macroExpandEnd(input, pos);
+                if (pos < 0) {
+                    return false;
+                }
+                literalsStart = pos;
+            } else if (isMacroLiteral(c)) {
+                pos++;
+            } else {
+                return false;
+            }
+        }
+        if (length > 0 && literalsStart == length) {
+            // ends with a macro-expand
+            return true;
+        }
+        int end = input.endsWith(".") ? length - 1 : length;
+        int dot = input.lastIndexOf('.', end - 1);
+        return dot >= literalsStart && isTopLabel(input, dot + 1, end);
+    }
+
+    /**
+     * @return the position after the macro-expand at start, or -1 when there is none
+     */
+    private static int macroExpandEnd(String input, int start) {
+        if (start + 1 >= input.length()) {
+            return -1;
+        }
+        switch (input.charAt(start + 1)) {
+            case '%':
+            case '_':
+            case '-':
+                return start + 2;
+            case '{':
+                int end = macroCellEnd(input, start + 2);
+                return end < 0 ? -1 : end + 1;
+            default:
+                return -1;
+        }
+    }
+
+    /**
+     * ABNF: toplabel = ( *alphanum ALPHA *alphanum ) / ( 1*alphanum "-" *( alphanum / "-" ) alphanum ): letters,
+     * digits and "-", with at least one letter or "-", and no "-" at an end
+     */
+    private static boolean isTopLabel(String input, int start, int end) {
+        if (start >= end || input.charAt(start) == '-' || input.charAt(end - 1) == '-') {
+            return false;
+        }
+        boolean onlyDigits = true;
+        for (int i = start; i < end; i++) {
+            char c = input.charAt(i);
+            if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-') {
+                onlyDigits = false;
+            } else if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        return !onlyDigits;
+    }
+
     /**
      * ABNF: macro-literal = %x21-24 / %x26-7E
      *
@@ -483,8 +557,7 @@ public class MacroExpand {
      */
     private static void checkMacroLiterals(String input, int start, int end) throws PermErrorException {
         for (int i = start; i < end; i++) {
-            char c = input.charAt(i);
-            if (c < 0x21 || c > 0x7e || c == '%') {
+            if (!isMacroLiteral(input.charAt(i))) {
                 throw new PermErrorException("Invalid macro-literal at " + i + ": " + SPF1Utils.abbreviate(input));
             }
         }
