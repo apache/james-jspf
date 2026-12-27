@@ -109,6 +109,13 @@ public class IPAddr {
     }
 
     /**
+     * @return true for an IPv4 address, or an IPv4-mapped one read as such
+     */
+    boolean isIPv4() {
+        return ipLength == 4;
+    }
+
+    /**
      * Check if a the Object is instance of this class
      * 
      * @param data

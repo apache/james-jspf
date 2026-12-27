@@ -25,6 +25,8 @@ import java.util.Arrays;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNull;
 
 public class SPFSessionTest {
@@ -175,5 +177,32 @@ public class SPFSessionTest {
         session.setValidatedClientNames(new ArrayList<>());
 
         assertEquals("unknown", session.getClientDomain());
+    }
+
+    @Test
+    public void theFamilyShouldBeThatOfTheAddressChecked() {
+        assertFalse(new SPFSession("", "", "192.0.2.1").isIPv6());
+        assertFalse(new SPFSession("", "", "::ffff:192.0.2.1").isIPv6());
+        assertTrue(new SPFSession("", "", "2001:db8::1").isIPv6());
+        assertTrue(new SPFSession("", "", "fe80::1%1").isIPv6());
+    }
+
+    @Test
+    public void theMailFromShouldBeSplitOnItsLastAt() {
+        // mailFrom, local part, domain
+        String[][] cases = {
+            {"user@example.com", "user", "example.com"},
+            {"a@b@example.com", "a@b", "example.com"},
+            {"@example.com", "postmaster", "example.com"},
+            {"example.com", "postmaster", "example.com"},
+            {"user@", "postmaster", "user@"},
+            {"@", "postmaster", "@"},
+            {"a@@example.com", "a@", "example.com"},
+            {"a@b@", "a@", "b"}};
+        for (String[] c : cases) {
+            SPFSession session = new SPFSession(c[0], "helo.example.com", "192.0.2.1");
+            assertEquals(c[0], c[1], session.getCurrentSenderPart());
+            assertEquals(c[0], c[2], session.getSenderDomain());
+        }
     }
 }

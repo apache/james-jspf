@@ -199,7 +199,7 @@ public class PTRMechanism extends GenericMechanism implements DNSServiceEnabled,
         
 
         // check if the connecting ip is ip6. If so lookup AAAA record, else A record
-        int recordType = IPAddr.isIPV6(spfSession.getIpAddress()) ? DNSRequest.AAAA : DNSRequest.A;
+        int recordType = spfSession.isIPv6() ? DNSRequest.AAAA : DNSRequest.A;
         while (!domainList.isEmpty()) {
             String currentDomain = domainList.remove(0);
 

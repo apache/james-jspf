@@ -149,7 +149,7 @@ public class MXMechanism extends AMechanism implements DNSServiceEnabled, SPFChe
             }
 
             // if the remote IP is an ipv6 we check ipv6 addresses, otherwise ip4
-            boolean isIPv6 = IPAddr.isIPV6(spfSession.getIpAddress());
+            boolean isIPv6 = spfSession.isIPv6();
 
             String mx;
             while (records.size() > 0 && (mx = records.remove(0)) != null && mx.length() > 0) {
