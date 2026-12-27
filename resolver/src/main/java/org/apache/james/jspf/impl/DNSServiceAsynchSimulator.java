@@ -36,7 +36,6 @@ public class DNSServiceAsynchSimulator implements Runnable, DNSAsynchLookupServi
     private DNSService dnsService;
     private Thread worker;
     private LinkedList<Request> queue;
-    private int waitingThreads = 0;
     private boolean multiThread;
     
     private static final class Request {
@@ -92,18 +91,17 @@ public class DNSServiceAsynchSimulator implements Runnable, DNSAsynchLookupServi
         while (true) {
             Request req;
             synchronized (queue) {
-                if ( (queue.size() - waitingThreads <= 0) ) {
+                // in a loop: wait() may return without a request
+                while (queue.isEmpty()) {
                     try {
-                        waitingThreads++; queue.wait();
+                        queue.wait();
                     } catch (InterruptedException e) {
                         // interrupted: stop the worker
                         Thread.currentThread().interrupt();
                         return;
-                    } finally {
-                        waitingThreads--;
                     }
                 }
-                req = (Request) queue.removeFirst();
+                req = queue.removeFirst();
             }
             
             Runnable runnable = new Runnable() {
