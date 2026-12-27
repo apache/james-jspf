@@ -102,6 +102,8 @@ public class SPFSession implements MacroData {
 
     private IPAddr parsedIpAddress;
 
+    private boolean ipv6 = false;
+
     private String macroIpAddress = null; // (i), once needed
 
     private String mailFrom = ""; // (s)<responsible-sender>
@@ -186,11 +188,24 @@ public class SPFSession implements MacroData {
         this.mailFrom = trimSpaces(mailFrom);
         this.hostName = trimSpaces(heloDomain);
        
+        // an address holds no control character: String.trim gives the same address
+        this.ipAddress = clientIP.trim();
         try {
-            // an address holds no control character: String.trim gives the same address
-            this.ipAddress = IPAddr.getProperIpAddress(clientIP.trim());
-            // get the in Address, of the address checked: trimmed, and IPv4 when IPv4-mapped
-            this.inAddress = IPAddr.getInAddress(this.ipAddress);
+            if (this.ipAddress.indexOf('%') < 0) {
+                // parsed once for the check
+                IPAddr address = IPAddr.getAddress(this.ipAddress);
+                this.ipv6 = !address.isIPv4();
+                if (!this.ipv6 && this.ipAddress.indexOf(':') >= 0) {
+                    // IPv4-mapped: checked as the IPv4 address
+                    this.ipAddress = address.getIPAddress();
+                }
+                this.parsedIpAddress = address;
+                this.inAddress = this.ipv6 ? "ip6" : "in-addr";
+            } else {
+                // a zoned address (fe80::1%1, RFC 4007) is not global, so not IPv4-mapped: kept as given
+                this.inAddress = IPAddr.getInAddress(this.ipAddress);
+                this.ipv6 = true;
+            }
         } catch (PermErrorException e) {
             // ip was not rfc conform
             this.setCurrentResultExpanded(e.getResult());
@@ -202,10 +217,15 @@ public class SPFSession implements MacroData {
             this.senderDomain = hostName;
             this.mailFrom = currentSenderPart + "@" + hostName;
         } else {
-            String[] fromParts = this.mailFrom.split("@");
+            // the last part between "@", not counting the empty ones at the end
+            int end = this.mailFrom.length();
+            while (end > 0 && this.mailFrom.charAt(end - 1) == '@') {
+                end--;
+            }
+            int at = this.mailFrom.lastIndexOf('@', end - 1);
             // What to do when mailFrom is "@example.com" ?
-            if (fromParts.length > 1) {
-                this.senderDomain = fromParts[fromParts.length -1];
+            if (at >= 0) {
+                this.senderDomain = this.mailFrom.substring(at + 1, end);
                 this.currentSenderPart = this.mailFrom.substring(0, this.mailFrom.length() - senderDomain.length() - 1);
                 if (this.currentSenderPart.length() == 0) {
                     this.currentSenderPart = "postmaster";
@@ -308,6 +328,13 @@ public class SPFSession implements MacroData {
     }
 
     /**
+     * @return true when the client address is an IPv6 address, that is not IPv4-mapped
+     */
+    public boolean isIPv6() {
+        return ipv6;
+    }
+
+    /**
      * The client address, parsed once for the check: callers must not change its mask.
      *
      * @return the ipAddress, parsed
@@ -327,7 +354,7 @@ public class SPFSession implements MacroData {
         
         if (macroIpAddress == null) {
             macroIpAddress = ipAddress;
-            if (IPAddr.isIPV6(ipAddress)) {
+            if (ipv6) {
                 try {
                     macroIpAddress = getParsedIpAddress().getNibbleFormat();
                 } catch (PermErrorException e) {

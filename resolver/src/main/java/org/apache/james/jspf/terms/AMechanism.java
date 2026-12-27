@@ -27,7 +27,6 @@ import org.apache.james.jspf.core.DNSLookupContinuation;
 import org.apache.james.jspf.core.DNSRequest;
 import org.apache.james.jspf.core.DNSResponse;
 import org.apache.james.jspf.core.IPAddr;
-import org.apache.james.jspf.core.Inet6Util;
 import org.apache.james.jspf.core.MacroExpand;
 import org.apache.james.jspf.core.SPFChecker;
 import org.apache.james.jspf.core.SPFCheckerDNSResponseListener;
@@ -75,7 +74,7 @@ public class AMechanism extends GenericMechanism implements SPFCheckerDNSRespons
 
             // get the ipAddress
             try {
-                boolean validIPV4Address = Inet6Util.isValidIPV4Address(spfData.getIpAddress());
+                boolean validIPV4Address = !spfData.isIPv6();
                 spfData.setAttribute(ATTRIBUTE_AMECHANISM_IPV4CHECK, Boolean.valueOf(validIPV4Address));
                 // RFC 7208 5.3: the target is a domain name, looked up even when it reads as an address
                 try {

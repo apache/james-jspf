@@ -182,7 +182,7 @@ public class MacroExpand {
     @SuppressWarnings("unchecked")
     private static DNSLookupContinuation validateNextPtrName(SPFSession session) {
         List<String> names = (List<String>) session.getAttribute(ATTRIBUTE_MACRO_EXPAND_PTR_NAMES);
-        int type = IPAddr.isIPV6(session.getIpAddress()) ? DNSRequest.AAAA : DNSRequest.A;
+        int type = session.isIPv6() ? DNSRequest.AAAA : DNSRequest.A;
         while (!names.isEmpty()) {
             String name = names.remove(0);
             try {
