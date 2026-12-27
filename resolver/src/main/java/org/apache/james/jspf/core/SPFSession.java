@@ -26,10 +26,11 @@ import org.xbill.DNS.Name;
 import org.xbill.DNS.TextParseException;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
@@ -72,19 +73,29 @@ public class SPFSession implements MacroData {
 
     /**
      * @param validatedNames the validated names of the client address, in the order of its PTR records
+     * @param validatedDomains the same names, parsed, null for one that is no domain name
      * @param domain the current domain
      * @return %{p}, of RFC 7208 7.3: the domain when it is validated, else the first validated subdomain of it,
      *         else the first validated name, else "unknown"
      */
-    private static String clientDomainOf(List<String> validatedNames, String domain) {
+    private static String clientDomainOf(List<String> validatedNames, List<Name> validatedDomains, String domain) {
+        if (validatedNames.isEmpty()) {
+            return "unknown";
+        }
         Name target = domainName(domain);
-        Optional<String> exact = validatedNames.stream()
-            .filter(name -> target != null && target.equals(domainName(name)))
-            .findFirst();
-        Optional<String> subdomain = validatedNames.stream()
-            .filter(name -> target != null && domainName(name) != null && domainName(name).subdomain(target))
-            .findFirst();
-        return exact.orElse(subdomain.orElse(validatedNames.stream().findFirst().orElse("unknown")));
+        if (target != null) {
+            int exact = validatedDomains.indexOf(target);
+            if (exact >= 0) {
+                return validatedNames.get(exact);
+            }
+            for (int i = 0; i < validatedDomains.size(); i++) {
+                Name validated = validatedDomains.get(i);
+                if (validated != null && validated.subdomain(target)) {
+                    return validatedNames.get(i);
+                }
+            }
+        }
+        return validatedNames.get(0);
     }
 
     private String ipAddress = ""; // also used for (i)<sending-host>
@@ -104,6 +115,12 @@ public class SPFSession implements MacroData {
     private String clientDomain = null; // (p)
 
     private List<String> validatedClientNames = null; // the validated names of (p), once looked up
+
+    private List<Name> validatedClientDomains = null; // the same names, parsed
+
+    private String validatedClientDomain = null; // (p), chosen among them for validatedClientDomainTarget
+
+    private String validatedClientDomainTarget = null;
 
     private String senderDomain = ""; // (o)
 
@@ -241,8 +258,13 @@ public class SPFSession implements MacroData {
         if (clientDomain != null || validatedClientNames == null) {
             return clientDomain;
         }
-        // chosen for the current domain, which an include or a redirect changes
-        return clientDomainOf(validatedClientNames, getCurrentDomain());
+        // chosen once for the current domain, which an include or a redirect changes
+        String domain = getCurrentDomain();
+        if (validatedClientDomain == null || !Objects.equals(domain, validatedClientDomainTarget)) {
+            validatedClientDomain = clientDomainOf(validatedClientNames, validatedClientDomains, domain);
+            validatedClientDomainTarget = domain;
+        }
+        return validatedClientDomain;
     }
 
     /**
@@ -250,7 +272,13 @@ public class SPFSession implements MacroData {
      * @param validatedClientNames the validated names, in the order of the PTR records, empty for "unknown"
      */
     void setValidatedClientNames(List<String> validatedClientNames) {
+        List<Name> domains = new ArrayList<>(validatedClientNames.size());
+        for (String name : validatedClientNames) {
+            domains.add(domainName(name));
+        }
         this.validatedClientNames = validatedClientNames;
+        this.validatedClientDomains = domains;
+        this.validatedClientDomain = null;
     }
     
     /**
