@@ -21,8 +21,9 @@
 package org.apache.james.jspf.impl;
 
 import java.net.SocketException;
-import java.util.Iterator;
+import java.util.ArrayList;
 import java.util.LinkedList;
+import java.util.List;
 
 import org.apache.james.jspf.core.DNSLookupContinuation;
 import org.apache.james.jspf.core.DNSService;
@@ -89,20 +90,17 @@ public class SPF implements SPFChecker {
                 throw new NoneException("No SPF record found for host: " + spfData.getCurrentDomain());
             }
 
-            LinkedList<SPFChecker> policyCheckers = new LinkedList<SPFChecker>();
-            
-            Iterator<SPFChecker> i = spfRecord.iterator();
-            while (i.hasNext()) {
-                SPFChecker checker = i.next();
-                policyCheckers.add(checker);
-            }
-
-            while (policyCheckers.size() > 0) {
-                SPFChecker removeLast = policyCheckers.removeLast();
-                spfData.pushChecker(removeLast);
-            }
+            // the directives run first, then the modifiers: pushed from the last one to the first
+            pushAll(spfRecord.getModifiers(), spfData);
+            pushAll(spfRecord.getDirectives(), spfData);
 
             return null;
+        }
+
+        private static void pushAll(List<? extends SPFChecker> terms, SPFSession spfData) {
+            for (int i = terms.size() - 1; i >= 0; i--) {
+                spfData.pushChecker(terms.get(i));
+            }
         }
     }
 
@@ -236,6 +234,12 @@ public class SPF implements SPFChecker {
     private MacroExpand macroExpand;
 
     private SPFExecutor executor;
+
+    /**
+     * The policies of the current configuration, or null until they are needed: they hold no state of a check, so
+     * they are shared by the checks. The setters that change them set it back to null.
+     */
+    private volatile List<SPFChecker> policies;
 
     /**
      * RFC 7208 4.6.4: "at least 20 seconds"
@@ -408,10 +412,22 @@ public class SPF implements SPFChecker {
 
     /**
      * Return a default policy for SPF
+     *
+     * @return a new list, that the caller can change
      */
     public LinkedList<SPFChecker> getPolicies() {
+        List<SPFChecker> current = policies;
+        if (current == null) {
+            current = initPolicies();
+        }
+        return new LinkedList<SPFChecker>(current);
+    }
 
-        LinkedList<SPFChecker> policies = new LinkedList<SPFChecker>();
+    /**
+     * Synchronized as the setters are: the policies kept are those of the last configuration
+     */
+    private synchronized List<SPFChecker> initPolicies() {
+        List<SPFChecker> policies = new ArrayList<SPFChecker>();
         
         if (override != null) {
             policies.add(new SPFPolicyChecker(override));
@@ -448,7 +464,8 @@ public class SPF implements SPFChecker {
         policies.add(new SPFPolicyPostFilterChecker(new NeutralIfNotMatchPolicy()));
 
         policies.add(new SPFPolicyPostFilterChecker(new DefaultExplanationPolicy(defaultExplanation, macroExpand)));
-        
+
+        this.policies = policies;
         return policies;
     }
     
@@ -489,7 +506,8 @@ public class SPF implements SPFChecker {
      * @param defaultExplanation The explanation to use if no explanation is found in the SPF Record
      */
     public synchronized void setDefaultExplanation(String defaultExplanation) {
-        this.defaultExplanation = defaultExplanation;      
+        this.defaultExplanation = defaultExplanation;
+        this.policies = null;
     }
     
     /**
@@ -501,6 +519,7 @@ public class SPF implements SPFChecker {
      */
     public synchronized void setUseBestGuess(boolean useBestGuess) {
         this.useBestGuess  = useBestGuess;
+        this.policies = null;
     }
     
     
@@ -514,6 +533,7 @@ public class SPF implements SPFChecker {
         // Initialize fallback policy
         if (fallBack == null) {
             this.fallBack =  new FallbackPolicy(parser);
+            this.policies = null;
         }
         return fallBack;
     }
@@ -528,6 +548,7 @@ public class SPF implements SPFChecker {
      */
     public synchronized void setUseTrustedForwarder(boolean useTrustedForwarder) {
         this.useTrustedForwarder = useTrustedForwarder;
+        this.policies = null;
     }
     
     /**
@@ -539,6 +560,7 @@ public class SPF implements SPFChecker {
     public synchronized OverridePolicy getOverridePolicy() {
         if (override == null) {
             override = new OverridePolicy(parser);
+            this.policies = null;
         }
         return override;
     }
@@ -551,6 +573,7 @@ public class SPF implements SPFChecker {
      */
     public synchronized void setSPFMustEqualsTXT(boolean mustEquals) {
         this.mustEquals = mustEquals;
+        this.policies = null;
     }
 
 
