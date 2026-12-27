@@ -19,6 +19,9 @@
 
 package org.apache.james.jspf.core;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
@@ -147,5 +150,30 @@ public class SPFSessionTest {
     public void shouldReturnIPv4() {
         SPFSession spfSession = new SPFSession("", "", "192.168.1.1");
         assertEquals("in-addr", spfSession.getInAddress());
+    }
+
+    @Test
+    public void theClientDomainShouldFollowTheCurrentDomain() {
+        SPFSession session = new SPFSession("user@example.com", "helo.example.com", "192.0.2.1");
+        assertNull(session.getClientDomain());
+        session.setValidatedClientNames(Arrays.asList("..", "first.example.org", "mail.example.net", "Example.NET", "a.example.com"));
+
+        session.setCurrentDomain("example.net");
+        assertEquals("Example.NET", session.getClientDomain());
+        assertEquals("Example.NET", session.getClientDomain());
+        session.setCurrentDomain("example.com");
+        assertEquals("a.example.com", session.getClientDomain());
+        session.setCurrentDomain("example.org.");
+        assertEquals("first.example.org", session.getClientDomain());
+        session.setCurrentDomain("other.example");
+        assertEquals("..", session.getClientDomain());
+    }
+
+    @Test
+    public void theClientDomainShouldBeUnknownWithoutValidatedName() {
+        SPFSession session = new SPFSession("user@example.com", "helo.example.com", "192.0.2.1");
+        session.setValidatedClientNames(new ArrayList<>());
+
+        assertEquals("unknown", session.getClientDomain());
     }
 }
