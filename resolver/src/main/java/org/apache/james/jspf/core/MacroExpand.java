@@ -376,20 +376,39 @@ public class MacroExpand {
         if (domainName.indexOf('\r') >= 0 || domainName.indexOf('\n') >= 0) {
             throw new ExpandedValueException("Macro-expanded domain contains illegal CR or LF characters");
         }
-        // reduce to 253 characters at most, not counting a trailing dot, deleting subdomains from left
-        // (RFC 7208 7.3): at once, after the first dot that leaves at most that many, or else after the last dot
-        int maxLength = domainName.endsWith(".") ? 254 : 253;
-        if (domainName.length() > maxLength) {
-            int split = domainName.indexOf('.', domainName.length() - maxLength - 1);
-            if (split < 0) {
-                split = domainName.lastIndexOf('.');
-            }
-            domainName = domainName.substring(split + 1);
-        }
+        domainName = truncate(domainName);
 
         LOGGER.debug("Domain expanded: {}", domainName);
         
         return domainName;
+    }
+
+    /**
+     * Reduce a domain name to 253 characters at most, not counting a trailing dot, deleting subdomains from left
+     * (RFC 7208 7.3): at once, after the first dot that leaves at most that many, or else after the last dot. The name
+     * is in its text form: an escaped character counts for one, and an escaped dot separates no labels.
+     */
+    private static String truncate(String domainName) {
+        if (domainName.length() <= 253) {
+            return domainName;
+        }
+        int remaining = 0;
+        boolean endsWithDot = false;
+        for (int i = 0; i < domainName.length(); i = SPF1Utils.nextNameCharacter(domainName, i)) {
+            endsWithDot = domainName.charAt(i) == '.';
+            remaining++;
+        }
+        int maxLength = endsWithDot ? 254 : 253;
+        int start = 0;
+        int startRemaining = remaining;
+        for (int i = 0; i < domainName.length() && startRemaining > maxLength; i = SPF1Utils.nextNameCharacter(domainName, i)) {
+            remaining--;
+            if (domainName.charAt(i) == '.') {
+                start = i + 1;
+                startRemaining = remaining;
+            }
+        }
+        return domainName.substring(start);
     }
 
     /**
@@ -439,13 +458,19 @@ public class MacroExpand {
     }
 
     /**
-     * Only the right-most labels of a domain-spec survive its truncation (RFC 7208 7.3), which reads its last 254
-     * characters: past twice MAX_EXPANDED_DOMAIN_LENGTH, drop the left part of the expansion now, down to
-     * MAX_EXPANDED_DOMAIN_LENGTH, so that each character is moved at most once on average
+     * Only the right-most labels of a domain-spec survive its truncation (RFC 7208 7.3), which keeps its last 254
+     * characters, of at most 4 each once escaped: past twice MAX_EXPANDED_DOMAIN_LENGTH, drop the left part of the
+     * expansion now, down to MAX_EXPANDED_DOMAIN_LENGTH, so that each character is moved at most once on average
      */
     private static void dropLeftOfExpandedDomain(StringBuilder decodedValue) throws PermErrorException {
         if (decodedValue.length() > 2 * MAX_EXPANDED_DOMAIN_LENGTH) {
             int excess = decodedValue.length() - MAX_EXPANDED_DOMAIN_LENGTH;
+            int backslashes = 0;
+            while (backslashes < excess && decodedValue.charAt(excess - 1 - backslashes) == '\\') {
+                backslashes++;
+            }
+            // not between a backslash and the character it escapes
+            excess += backslashes % 2;
             for (int i = 0; i < excess; i++) {
                 char c = decodedValue.charAt(i);
                 if (c == '\r' || c == '\n') {
@@ -649,6 +674,9 @@ public class MacroExpand {
         String variable = matchMacro(letter, macroData);
         if (letter >= 'A' && letter <= 'Z') {
             variable = encodeURL(variable);
+        } else if (!isExplanation) {
+            // the current domain and the PTR names, read by dnsjava, are already in the text form of a domain name
+            variable = letter == 'd' || letter == 'p' ? escapeDelimitersInDecimal(variable) : escapeBackslashes(variable);
         }
         // the whole value is split, reversed and encoded, whatever part of it the macro keeps
         work.add(variable.length());
@@ -829,6 +857,37 @@ public class MacroExpand {
                 partEnd = i;
             }
         }
+    }
+
+    /**
+     * The expansion of a domain-spec is read as a domain name in its text form (RFC 1035 5.1), where a "\\" escapes the
+     * next character: escaped itself, it stays a character of its label, and each dot of the expansion separates two
+     * labels (RFC 7208 7.3).
+     */
+    private static String escapeBackslashes(String value) {
+        return value.indexOf('\\') < 0 ? value : value.replace("\\", "\\\\");
+    }
+
+    /**
+     * @param name a domain name in its text form
+     * @return the same name, where an escaped delimiter, as in "\\.", is written "\\DDD": it does not split the name
+     */
+    private static String escapeDelimitersInDecimal(String name) {
+        if (name.indexOf('\\') < 0) {
+            return name;
+        }
+        StringBuilder result = new StringBuilder(name.length() + 8);
+        int next;
+        for (int i = 0; i < name.length(); i = next) {
+            next = SPF1Utils.nextNameCharacter(name, i);
+            if (next == i + 2 && ".-+,/_=".indexOf(name.charAt(i + 1)) >= 0) {
+                // each of them has a code of two digits
+                result.append("\\0").append((int) name.charAt(i + 1));
+            } else {
+                result.append(name, i, next);
+            }
+        }
+        return result.toString();
     }
 
     /**

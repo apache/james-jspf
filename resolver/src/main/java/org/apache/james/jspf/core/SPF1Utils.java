@@ -118,6 +118,24 @@ public class SPF1Utils {
         return true;
     }
 
+    /**
+     * @param name a domain name in its text form (RFC 1035 5.1)
+     * @param index the index of a character of it, maybe escaped: "\\X" or "\\DDD"
+     * @return the index of the next one
+     */
+    public static int nextNameCharacter(CharSequence name, int index) {
+        if (name.charAt(index) != '\\') {
+            return index + 1;
+        }
+        boolean isDecimal = index + 3 < name.length() && isDigit(name.charAt(index + 1))
+            && isDigit(name.charAt(index + 2)) && isDigit(name.charAt(index + 3));
+        return isDecimal ? index + 4 : Math.min(index + 2, name.length());
+    }
+
+    private static boolean isDigit(char c) {
+        return c >= '0' && c <= '9';
+    }
+
     private static boolean isAsciiLetter(char c) {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     }
