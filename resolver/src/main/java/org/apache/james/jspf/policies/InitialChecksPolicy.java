@@ -43,9 +43,39 @@ public final class InitialChecksPolicy implements SPFChecker {
      *         and "_", seen in names; an internationalized name is given as A-labels (RFC 7208 4.3)
      */
     private static boolean holdsOnlyHostNameCharacters(String domain) {
-        return domain.chars().allMatch(c -> (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-            || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_');
+        for (int i = 0; i < domain.length(); i++) {
+            char c = domain.charAt(i);
+            if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                || (c >= '0' && c <= '9') || c == '-' || c == '.' || c == '_')) {
+                return false;
+            }
+        }
+        return true;
     }
+
+    /**
+     * @param domain a domain
+     * @return true if one of its labels is longer than 63 characters
+     */
+    private static boolean hasTooLongLabel(String domain) {
+        int start = 0;
+        while (start <= domain.length()) {
+            int end = domain.indexOf('.', start);
+            if (end < 0) {
+                end = domain.length();
+            }
+            if (end - start > 63) {
+                return true;
+            }
+            start = end + 1;
+        }
+        return false;
+    }
+
+    /**
+     * Set once the sender domain is checked: it is the same for each record of a check
+     */
+    private static final String ATTRIBUTE_SENDER_DOMAIN_CHECKED = "InitialChecksPolicy.senderDomainChecked";
     
     /**
      * @see org.apache.james.jspf.core.SPFChecker#checkSPF(org.apache.james.jspf.core.SPFSession)
@@ -55,7 +85,8 @@ public final class InitialChecksPolicy implements SPFChecker {
             NoneException {
         // not read as a DNS name, whose escapes would make it another domain: "escape\d" is no "escaped";
         // checked also when a local policy gave the record, as it matches the domain read so
-        if (!holdsOnlyHostNameCharacters(spfData.getSenderDomain())) {
+        boolean senderDomainChecked = spfData.getAttribute(ATTRIBUTE_SENDER_DOMAIN_CHECKED) != null;
+        if (!senderDomainChecked && !holdsOnlyHostNameCharacters(spfData.getSenderDomain())) {
             throw new NoneException("Sender domain " + spfData.getSenderDomain() + " is malformed.");
         }
 
@@ -64,15 +95,14 @@ public final class InitialChecksPolicy implements SPFChecker {
 
             // Initial checks (spec 4.3)
             String currentDomain = spfData.getCurrentDomain();
-            if (currentDomain != null) {
-                String[] labels = currentDomain.split("\\.");
-                for (int i = 0; i < labels.length; i++) {
-                    if (labels[i] != null && labels[i].length() > 63) {
-                        throw new NoneException("Domain "+currentDomain+" is malformed (label longer than 63 characters)");
-                    }
-                }
+            if (currentDomain != null && hasTooLongLabel(currentDomain)) {
+                throw new NoneException("Domain "+currentDomain+" is malformed (label longer than 63 characters)");
             }
-            
+
+            if (senderDomainChecked) {
+                return null;
+            }
+
             if (spfData.getSenderDomain().indexOf('.') < 0) {
                 throw new NoneException("Sender domain "+spfData.getSenderDomain()+" is not an FQDN.");
             }
@@ -82,6 +112,7 @@ public final class InitialChecksPolicy implements SPFChecker {
             } catch (TextParseException e) {
                 throw new NoneException("Invalid sender domain: "+e.getMessage());
             }
+            spfData.setAttribute(ATTRIBUTE_SENDER_DOMAIN_CHECKED, Boolean.TRUE);
         }
         return null;
     }
