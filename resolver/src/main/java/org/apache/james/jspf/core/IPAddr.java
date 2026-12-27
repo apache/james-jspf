@@ -329,6 +329,30 @@ public class IPAddr {
     }
 
     /**
+     * Compares the addresses as {@link #matchesMasked(IPAddr)} does, without building an IPAddr for an IPv4 address
+     *
+     * @param other
+     *            the address to compare
+     * @return true when other is of the same family (IPv4 or IPv6) and its masked address is the
+     *         masked address of this one
+     * @throws PermErrorException
+     *             when other is not a valid address
+     */
+    public boolean matchesMasked(String other) throws PermErrorException {
+        long ip4Address = ipLength == 4 && other != null ? Inet6Util.parseIPV4AddressAsLong(other) : -1;
+        if (ip4Address < 0) {
+            return matchesMasked(getAddress(other));
+        }
+        for (int i = 0; i < ipRun; i++) {
+            int otherPart = (int) (ip4Address >> (8 * (ipRun - 1 - i)));
+            if (((address[i] ^ otherPart) & mask[i] & MASK8) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Return the NibbleFormat of the IPAddr
      * 
      * @return ipAddress The ipAddress in nibbleFormat 

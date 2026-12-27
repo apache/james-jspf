@@ -220,4 +220,30 @@ public class IPAddrTest extends TestCase {
         assertTrue(matches > 1000);
     }
 
+    public void testMatchesMaskedGivesTheSameResultForAString() throws PermErrorException {
+        String[] addresses = {"192.0.2.1", "192.0.2.129", "192.0.3.1", "0.0.0.0", "255.255.255.255", "127.128.0.1",
+            "::ffff:192.0.2.1", "::ffff:c000:201", "2001:db8::1", "2001:db8::8000", "::"};
+        int[] masks = {0, 1, 8, 9, 23, 24, 25, 31, 32, 64, 113, 128};
+        for (String address : addresses) {
+            for (int mask : masks) {
+                IPAddr network = IPAddr.getAddress(address, mask);
+                for (String other : addresses) {
+                    assertEquals(address + "/" + mask + " " + other,
+                        network.matchesMasked(IPAddr.getAddress(other)), network.matchesMasked(other));
+                }
+            }
+        }
+    }
+
+    public void testMatchesMaskedRejectsAnInvalidAddress() throws PermErrorException {
+        IPAddr network = IPAddr.getAddress("192.0.2.1", 24);
+        for (String invalid : new String[] {"", "192.0.2", "192.0.2.256", "192.0.2.1.1", "192.0.2.a", "192..2.1", null}) {
+            try {
+                network.matchesMasked(invalid);
+                fail("expected a PermErrorException for " + invalid);
+            } catch (PermErrorException e) {
+                // expected
+            }
+        }
+    }
 }

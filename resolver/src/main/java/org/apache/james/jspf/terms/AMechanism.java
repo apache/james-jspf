@@ -157,10 +157,9 @@ public class AMechanism extends GenericMechanism implements SPFCheckerDNSRespons
 
             // Check for empty record
             if (ip != null) {
-                // set the mask in the address.
+                // compared under the mask of checkAddress
                 // TODO should we use cidr from the parameters or the input checkAddress cidr?
-                IPAddr ipAddr = IPAddr.getAddress(ip, checkAddress.getMaskLength());
-                if (checkAddress.matchesMasked(ipAddr)) {
+                if (checkAddress.matchesMasked(ip)) {
                     return true;
                 }
             }
