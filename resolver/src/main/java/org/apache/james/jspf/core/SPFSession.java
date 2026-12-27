@@ -102,6 +102,8 @@ public class SPFSession implements MacroData {
 
     private IPAddr parsedIpAddress;
 
+    private String macroIpAddress = null; // (i), once needed
+
     private String mailFrom = ""; // (s)<responsible-sender>
 
     private String hostName = ""; // (h)<sender-domain>
@@ -323,15 +325,17 @@ public class SPFSession implements MacroData {
      */
     public String getMacroIpAddress() {
         
-        if (IPAddr.isIPV6(ipAddress)) {
-            try {
-                return IPAddr.getAddress(ipAddress).getNibbleFormat();
-            } catch (PermErrorException e) {
+        if (macroIpAddress == null) {
+            macroIpAddress = ipAddress;
+            if (IPAddr.isIPV6(ipAddress)) {
+                try {
+                    macroIpAddress = getParsedIpAddress().getNibbleFormat();
+                } catch (PermErrorException e) {
+                    // kept as given
+                }
             }
-        } 
-        
-        return ipAddress;
-
+        }
+        return macroIpAddress;
     }
 
     /**

@@ -246,4 +246,12 @@ public class IPAddrTest extends TestCase {
             }
         }
     }
+
+    public void testHexadecimalForms() throws PermErrorException {
+        IPAddr address = IPAddr.getAddress("2001:db8:0:1::ab:ff00");
+        assertEquals("2001:0DB8:0000:0001:0000:0000:00AB:FF00", address.getIPAddress());
+        assertEquals("2.0.0.1.0.D.B.8.0.0.0.0.0.0.0.1.0.0.0.0.0.0.0.0.0.0.A.B.F.F.0.0", address.getNibbleFormat());
+        assertEquals("0.0.F.F.B.A.0.0.0.0.0.0.0.0.0.0.1.0.0.0.0.0.0.0.8.B.D.0.1.0.0.2.ip6.arpa", address.getReverseIP());
+        assertEquals("200.2.0.192.in-addr.arpa", IPAddr.getAddress("192.0.2.200").getReverseIP());
+    }
 }

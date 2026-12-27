@@ -239,17 +239,21 @@ public class IPAddr {
         }
     }
 
+    private static final char[] HEX_DIGITS = "0123456789ABCDEF".toCharArray();
+
     /**
-     * Return the Hexdecimal representation of the given long value
-     * 
-     * @param data The value to retrieve the Hexdecimal for
-     * @return The Hexdecimal representation of the given value
+     * @param group a group of an address
+     * @param nibble the position of a hexadecimal digit of its last 16 bits, from the left, 0 to 3
+     * @return this digit, in upper case
      */
-    private String getHex(long data) {
-        StringBuffer fullHex = new StringBuffer();
-        fullHex.append("0000" + Long.toHexString(data).toUpperCase());
-        fullHex = fullHex.delete(0, fullHex.length() - 4);
-        return fullHex.toString();
+    private static char hexDigit(int group, int nibble) {
+        return HEX_DIGITS[(group >> (4 * (3 - nibble))) & 0xf];
+    }
+
+    private static void appendHex(StringBuilder out, int group) {
+        for (int nibble = 0; nibble < 4; nibble++) {
+            out.append(hexDigit(group, nibble));
+        }
     }
 
     /**
@@ -267,7 +271,7 @@ public class IPAddr {
      * @return ipAddress The ipAddress
      */
     private String getIPAddress(int[] addressData) {
-        StringBuffer createAddress = new StringBuffer();
+        StringBuilder createAddress = new StringBuilder(39);
         int[] workingAddress;
 
         // convert internal address to 8 bit
@@ -276,15 +280,16 @@ public class IPAddr {
             // create IP string
             createAddress.append(workingAddress[0]);
             for (int i = 1; i < ipRun; i++) {
-                createAddress.append(ipJoiner + workingAddress[i]);
+                createAddress.append(ipJoiner).append(workingAddress[i]);
             }
             // leave internal address as 16 bit
         } else {
             workingAddress = addressData;
             // create IP string
-            createAddress.append(getHex(workingAddress[0]));
+            appendHex(createAddress, workingAddress[0]);
             for (int i = 1; i < ipRun; i++) {
-                createAddress.append(ipJoiner + getHex(workingAddress[i]));
+                createAddress.append(ipJoiner);
+                appendHex(createAddress, workingAddress[i]);
             }
         }
 
@@ -362,18 +367,15 @@ public class IPAddr {
     }
     
     private String getNibbleFormat(int[] address) {
-        StringBuffer sb = new StringBuffer();
-        int[] ip = address;
-        for (int i = 0; i < ip.length; i++) {
-            String hex = getHex(ip[i]);
-            for (int j = 0; j < hex.length(); j++) {
-                sb.append(hex.charAt(j));
-                if (i != ip.length -1 || j != hex.length() -1) {
-                    sb.append(".");
-                }
+        // 4 digits per group, and a dot between the digits
+        char[] nibbles = new char[address.length * 8 - 1];
+        for (int i = 0; i < address.length * 4; i++) {
+            if (i > 0) {
+                nibbles[2 * i - 1] = '.';
             }
+            nibbles[2 * i] = hexDigit(address[i / 4], i % 4);
         }
-        return sb.toString();
+        return new String(nibbles);
     }
 
     /**
