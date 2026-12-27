@@ -567,6 +567,14 @@ public class MacroExpandTest extends TestCase {
         }, MacroExpand.DOMAIN));
     }
 
+    public void testTheReceivingDomainIsUnknownUnlessGiven() throws PermErrorException {
+        SPFSession session = new SPFSession("user@example.com", "helo.example.com", "192.0.2.1");
+        assertEquals("checked by unknown", defIp4me.expand("checked by %{r}", session, MacroExpand.EXPLANATION));
+
+        session.setReceivingDomain("mx.example.org");
+        assertEquals("checked by mx.example.org", defIp4me.expand("checked by %{r}", session, MacroExpand.EXPLANATION));
+    }
+
     private String expandWithClientDomain(String input, String clientDomain) throws PermErrorException {
         return defIp4me.expand(input, new rfcIP4MacroData() {
             public String getClientDomain() {

@@ -768,7 +768,11 @@ public class MacroExpand {
                 break;
             case 'r':
             case 'R':
-                rValue = receivingDomain(macroData);
+                rValue = macroData.getReceivingDomain();
+                if (rValue == null) {
+                    // RFC 7208 7.3: "unknown" when the domain name of the receiver is not given
+                    rValue = "unknown";
+                }
                 break;
             default:
                 break;
@@ -782,26 +786,6 @@ public class MacroExpand {
 
             return rValue;
         }
-    }
-
-    private String receivingDomain(MacroData macroData) {
-        String receivingDomain = macroData.getReceivingDomain();
-        if (receivingDomain == null) {
-            receivingDomain = "unknown";
-            List<String> dNames = dnsProbe.getLocalDomainNames();
-
-            for (int i = 0; i < dNames.size(); i++) {
-                // check if the domainname is a FQDN
-                if (SPF1Utils.checkFQDN(dNames.get(i).toString())) {
-                    receivingDomain = dNames.get(i).toString();
-                    if (macroData instanceof SPFSession) {
-                        ((SPFSession) macroData).setReceivingDomain(receivingDomain);
-                    }
-                    break;
-                }
-            }
-        }
-        return receivingDomain;
     }
 
     /**

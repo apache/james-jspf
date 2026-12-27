@@ -166,6 +166,7 @@ public abstract class AbstractYamlTest extends TestCase {
         }
         spf = new SPF(dns, parser, macroExpand, executor);
         spf.setMaxVoidLookups(getMaxVoidLookups());
+        spf.setReceivingDomain("localdomain.foo.bar");
 
         if (test != null) {
             String next = test;
