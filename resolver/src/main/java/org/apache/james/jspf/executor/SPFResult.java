@@ -59,7 +59,8 @@ public class SPFResult  {
      */
     private static boolean isDotAtom(String value) {
         boolean afterAtext = false;
-        for (char c : value.toCharArray()) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
             if (c == '.' && afterAtext) {
                 afterAtext = false;
             } else if (isAtext(c)) {
@@ -78,21 +79,24 @@ public class SPFResult  {
      * quoted in the examples of RFC 7208 9.1), an IPv6 address (":"), an address literal ("[") or a
      * domain ending with a dot is quoted.
      *
+     * @param header The header the value is appended to
      * @param value The value, given by the SMTP client
      */
-    private static String keyValue(String value) {
+    private static void appendKeyValue(StringBuilder header, String value) {
         if (isDotAtom(value)) {
-            return value;
+            header.append(value);
+            return;
         }
-        StringBuilder quoted = new StringBuilder(value.length() + 2).append('"');
-        for (char c : value.toCharArray()) {
+        header.append('"');
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
             if (c == '"' || c == '\\') {
-                quoted.append('\\').append(c);
+                header.append('\\').append(c);
             } else if (isVisible(c) || c == ' ' || c == '\t') {
-                quoted.append(c);
+                header.append(c);
             }
         }
-        return quoted.append('"').toString();
+        header.append('"');
     }
 
     protected String headerTextAsString = "";
@@ -161,46 +165,47 @@ public class SPFResult  {
      */
     private String generateHeader(String result, SPFSession spfData) {
 
-        StringBuffer headerText = new StringBuffer();
+        String ipAddress = spfData.getIpAddress();
+        String currentDomain = spfData.getCurrentDomain();
+        String mailFrom = spfData.getMailFrom();
+        String hostName = spfData.getHostName();
+        // room for the fixed text and the values: only quoted-pairs can make it grow
+        StringBuilder header = new StringBuilder(160 + 2 * ipAddress.length()
+            + (currentDomain == null ? 4 : currentDomain.length()) + mailFrom.length() + hostName.length());
 
         if (result.equals(SPFErrorConstants.PASS_CONV)) {
-            headerText.append(result + " (spfCheck: domain of "
-                    + escapeComment(spfData.getCurrentDomain()) + " designates "
-                    + spfData.getIpAddress() + " as permitted sender) ");
+            header.append(result).append(" (spfCheck: domain of ");
+            appendComment(header, currentDomain);
+            header.append(" designates ").append(ipAddress).append(" as permitted sender) ");
         } else if (result.equals(SPFErrorConstants.FAIL_CONV)) {
-            headerText.append(result + " (spfCheck: domain of "
-                    + escapeComment(spfData.getCurrentDomain()) + " does not designate "
-                    + spfData.getIpAddress() + " as permitted sender) ");
+            header.append(result).append(" (spfCheck: domain of ");
+            appendComment(header, currentDomain);
+            header.append(" does not designate ").append(ipAddress).append(" as permitted sender) ");
         } else if (result.equals(SPFErrorConstants.NEUTRAL_CONV)
                 || result.equals(SPFErrorConstants.NONE_CONV)) {
-            headerText.append(result + " (spfCheck: " + spfData.getIpAddress()
-                    + " is neither permitted nor denied by domain of "
-                    + escapeComment(spfData.getCurrentDomain()) + ") ");
-
+            header.append(result).append(" (spfCheck: ").append(ipAddress)
+                .append(" is neither permitted nor denied by domain of ");
+            appendComment(header, currentDomain);
+            header.append(") ");
         } else if (result.equals(SPFErrorConstants.SOFTFAIL_CONV)) {
-            headerText.append(result + " (spfCheck: transitioning domain of "
-                    + escapeComment(spfData.getCurrentDomain()) + " does not designate "
-                    + spfData.getIpAddress() + " as permitted sender) ");
+            header.append(result).append(" (spfCheck: transitioning domain of ");
+            appendComment(header, currentDomain);
+            header.append(" does not designate ").append(ipAddress).append(" as permitted sender) ");
         } else if (result.equals(SPFErrorConstants.PERM_ERROR_CONV)) {
-            headerText.append(result
-                    + " (spfCheck: Error in processing SPF Record) ");
-
+            header.append(result).append(" (spfCheck: Error in processing SPF Record) ");
         } else if (result.equals(SPFErrorConstants.TEMP_ERROR_CONV)) {
-            headerText.append(result
-                    + " (spfCheck: Error in retrieving data from DNS) ");
-
-        }
-
-        String headerTextAsString;
-        if (headerText.length() > 0) {
-            headerText.append("client-ip=" + keyValue(spfData.getIpAddress())
-                    + "; envelope-from=" + keyValue(spfData.getMailFrom()) + "; helo="
-                    + keyValue(spfData.getHostName()) + ";");
-            headerTextAsString = headerText.toString();
+            header.append(result).append(" (spfCheck: Error in retrieving data from DNS) ");
         } else {
-            headerTextAsString = "";
+            return "";
         }
-        return headerTextAsString;
+
+        header.append("client-ip=");
+        appendKeyValue(header, ipAddress);
+        header.append("; envelope-from=");
+        appendKeyValue(header, mailFrom);
+        header.append("; helo=");
+        appendKeyValue(header, hostName);
+        return header.append(';').toString();
     }
 
     /**
@@ -208,21 +213,22 @@ public class SPFResult  {
      * "\\" become RFC 5322 quoted-pairs, and characters that are neither
      * ctext nor space are dropped, so that the value cannot close the comment.
      *
+     * @param header The header the value is appended to
      * @param value The value to escape, possibly taken from DNS
      */
-    private static String escapeComment(String value) {
+    private static void appendComment(StringBuilder header, String value) {
         if (value == null) {
-            return null;
+            header.append("null");
+            return;
         }
-        StringBuilder escaped = new StringBuilder(value.length());
-        for (char c : value.toCharArray()) {
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
             if (c == '(' || c == ')' || c == '\\') {
-                escaped.append('\\').append(c);
+                header.append('\\').append(c);
             } else if (c >= ' ' && c <= '~') {
-                escaped.append(c);
+                header.append(c);
             }
         }
-        return escaped.toString();
     }
 
     /**
