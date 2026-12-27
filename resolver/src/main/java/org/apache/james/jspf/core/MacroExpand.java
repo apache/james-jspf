@@ -31,8 +31,6 @@ import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.apache.james.jspf.core.exceptions.NeutralException;
 import org.apache.james.jspf.core.exceptions.NoneException;
@@ -45,15 +43,10 @@ import org.slf4j.LoggerFactory;
 public class MacroExpand {
     private static final Logger LOGGER = LoggerFactory.getLogger(MacroExpand.class);
 
-    private Pattern macroLettersPattern;
-
-    private Pattern macroLettersExpPattern;
-
-    private static final Pattern DIGITS_PATTERN = Pattern.compile("\\d+");
-
-    private static final Pattern REVERSE_PATTERN = Pattern.compile("r");
-
-    private static final Pattern DELIMITERS_PATTERN = Pattern.compile("[\\.\\-\\+\\,\\/\\_\\=]+");
+    /**
+     * The macro-letters of an explanation that a domain-spec may not use
+     */
+    private static final String EXPLANATION_ONLY_LETTERS = "crtCRT";
 
     private DNSService dnsProbe;
 
@@ -201,9 +194,6 @@ public class MacroExpand {
      * @param dnsProbe the dns service to use
      */
     public MacroExpand(DNSService dnsProbe) {
-        // The macro letters pattern
-        macroLettersExpPattern = Pattern.compile(SPFTermsRegexps.MACRO_LETTER_PATTERN_EXP);
-        macroLettersPattern = Pattern.compile(SPFTermsRegexps.MACRO_LETTER_PATTERN);
         this.dnsProbe = dnsProbe;
     }
     
@@ -602,7 +592,7 @@ public class MacroExpand {
                 if (end < 0) {
                     throw new PermErrorException("Invalid macro-expand at " + start + ": " + SPF1Utils.abbreviate(input));
                 }
-                out.append(replaceCell(input.substring(start + 2, end), macroData, isExplanation, work));
+                out.append(replaceCell(input, start + 2, end, macroData, isExplanation, work));
                 return end + 1;
             default:
                 throw new PermErrorException("Invalid macro-expand at " + start + ": " + SPF1Utils.abbreviate(input));
@@ -636,86 +626,57 @@ public class MacroExpand {
     }
 
     /**
-     * Replace the macros in given String
-     * 
-     * @param replaceValue
-     *            The String in which known macros should get replaced
-     * @return returnData The String with replaced macros
+     * Expand a macro, whose syntax macroCellEnd() checked
+     *
+     * @param input
+     *            The macro-string
+     * @param start
+     *            The position of its macro-letter
+     * @param end
+     *            The position of its closing "}"
+     * @return The expansion of the macro
      * @throws PermErrorException
      *             Get thrown if an error in processing happen
      * @throws RequireClientDomain 
      */
-    private String replaceCell(String replaceValue, MacroData macroData, boolean isExplanation, ExpansionWork work)
+    private String replaceCell(String input, int start, int end, MacroData macroData, boolean isExplanation, ExpansionWork work)
             throws PermErrorException, RequireClientDomainException {
 
-        String variable = "";
-        String domainNumber = "";
-        boolean isReversed = false;
-        String delimeters = ".";
-
-        
-        // Get only command character so that 'r' command and 'r' modifier don't
-        // clash
-        String commandCharacter = replaceValue.substring(0, 1);
-        Matcher cellMatcher;
-        // Find command
-        if (isExplanation) {
-            cellMatcher = macroLettersExpPattern.matcher(commandCharacter);
-        } else {
-            cellMatcher = macroLettersPattern.matcher(commandCharacter);
+        char letter = input.charAt(start);
+        if (!isExplanation && EXPLANATION_ONLY_LETTERS.indexOf(letter) >= 0) {
+            throw new PermErrorException("MacroLetter not found: " + SPF1Utils.abbreviate(input.substring(start, end)));
         }
-        if (cellMatcher.find()) {
-            if (cellMatcher.group().toUpperCase().equals(cellMatcher.group())) {
-                variable = encodeURL(matchMacro(cellMatcher.group(), macroData));
-            } else {
-                variable = matchMacro(cellMatcher.group(), macroData);
-            }
-            // the whole value is split, reversed and encoded, whatever part of it the macro keeps
-            work.add(variable.length());
-            // Remove Macro code so that r macro code does not clash with r the
-            // reverse modifier
-            replaceValue = replaceValue.substring(1);
-        } else {
-            throw new PermErrorException("MacroLetter not found: " + SPF1Utils.abbreviate(replaceValue));
+        String variable = matchMacro(letter, macroData);
+        if (letter >= 'A' && letter <= 'Z') {
+            variable = encodeURL(variable);
         }
+        // the whole value is split, reversed and encoded, whatever part of it the macro keeps
+        work.add(variable.length());
 
-        // Find number of domains to use
-        cellMatcher = DIGITS_PATTERN.matcher(replaceValue);
-        while (cellMatcher.find()) {
-            domainNumber = cellMatcher.group();
-            if (parseDigitTransformer(domainNumber) == 0) {
+        // the number of parts to keep
+        int pos = start + 1;
+        while (input.charAt(pos) >= '0' && input.charAt(pos) <= '9') {
+            pos++;
+        }
+        int keptParts = Integer.MAX_VALUE;
+        if (pos > start + 1) {
+            keptParts = parseDigitTransformer(input.substring(start + 1, pos));
+            if (keptParts == 0) {
                 throw new PermErrorException(
                         "Digit transformer must be non-zero");
             }
         }
-        // find if reversed
-        cellMatcher = REVERSE_PATTERN.matcher(replaceValue);
-        while (cellMatcher.find()) {
-            isReversed = true;
+        boolean isReversed = input.charAt(pos) == 'r';
+        if (isReversed) {
+            pos++;
         }
+        String delimiters = pos < end ? input.substring(pos, end) : ".";
 
-        // find delimeters
-        cellMatcher = DELIMITERS_PATTERN.matcher(replaceValue);
-        while (cellMatcher.find()) {
-            delimeters = cellMatcher.group();
-        }
-
-        // Reverse domains as necessary
-        ArrayList<String> data = split(variable, delimeters);
+        ArrayList<String> data = split(variable, delimiters);
         if (isReversed) {
             Collections.reverse(data);
         }
-
-        // Truncate domain name to number of sub sections
-        String returnData;
-        if (!domainNumber.equals("")) {
-            returnData = subset(data, parseDigitTransformer(domainNumber));
-        } else {
-            returnData = subset(data);
-        }
-
-        return returnData;
-
+        return subset(data, keptParts);
     }
 
     /**
@@ -729,61 +690,90 @@ public class MacroExpand {
      * @throws RequireClientDomain requireClientDomain if the client domain is needed
      *             and not yet resolved.
      */
-    private String matchMacro(String macro, MacroData macroData) throws PermErrorException, RequireClientDomainException {
+    private String matchMacro(char macro, MacroData macroData) throws PermErrorException, RequireClientDomainException {
 
         String rValue = null;
 
-        String variable = macro.toLowerCase();
-        if (variable.equalsIgnoreCase("i")) {
-            rValue = macroData.getMacroIpAddress();
-        } else if (variable.equalsIgnoreCase("s")) {
-            rValue = macroData.getMailFrom();
-        } else if (variable.equalsIgnoreCase("h")) {
-            rValue = macroData.getHostName();
-        } else if (variable.equalsIgnoreCase("l")) {
-            rValue = macroData.getCurrentSenderPart();
-        } else if (variable.equalsIgnoreCase("d")) {
-            rValue = macroData.getCurrentDomain();
-        } else if (variable.equalsIgnoreCase("v")) {
-            rValue = macroData.getInAddress();
-        } else if (variable.equalsIgnoreCase("t")) {
-            rValue = Long.toString(macroData.getTimeStamp());
-        } else if (variable.equalsIgnoreCase("c")) {
-            rValue = macroData.getReadableIP();
-        } else if (variable.equalsIgnoreCase("p")) {
-            rValue = macroData.getClientDomain();
-            if (rValue == null) {
-                throw new RequireClientDomainException();
-            }
-        } else if (variable.equalsIgnoreCase("o")) {
-            rValue = macroData.getSenderDomain();
-        } else if (variable.equalsIgnoreCase("r")) {
-            rValue = macroData.getReceivingDomain();
-            if (rValue == null) {
-                rValue = "unknown";
-                List<String> dNames = dnsProbe.getLocalDomainNames();
-
-                for (int i = 0; i < dNames.size(); i++) {
-                    // check if the domainname is a FQDN
-                    if (SPF1Utils.checkFQDN(dNames.get(i).toString())) {
-                        rValue = dNames.get(i).toString();
-                        if (macroData instanceof SPFSession) {
-                            ((SPFSession) macroData).setReceivingDomain(rValue);
-                        }
-                        break;
-                    }
+        switch (macro) {
+            case 'i':
+            case 'I':
+                rValue = macroData.getMacroIpAddress();
+                break;
+            case 's':
+            case 'S':
+                rValue = macroData.getMailFrom();
+                break;
+            case 'h':
+            case 'H':
+                rValue = macroData.getHostName();
+                break;
+            case 'l':
+            case 'L':
+                rValue = macroData.getCurrentSenderPart();
+                break;
+            case 'd':
+            case 'D':
+                rValue = macroData.getCurrentDomain();
+                break;
+            case 'v':
+            case 'V':
+                rValue = macroData.getInAddress();
+                break;
+            case 't':
+            case 'T':
+                rValue = Long.toString(macroData.getTimeStamp());
+                break;
+            case 'c':
+            case 'C':
+                rValue = macroData.getReadableIP();
+                break;
+            case 'p':
+            case 'P':
+                rValue = macroData.getClientDomain();
+                if (rValue == null) {
+                    throw new RequireClientDomainException();
                 }
-            }
+                break;
+            case 'o':
+            case 'O':
+                rValue = macroData.getSenderDomain();
+                break;
+            case 'r':
+            case 'R':
+                rValue = receivingDomain(macroData);
+                break;
+            default:
+                break;
         }
 
         if (rValue == null) {
-            throw new PermErrorException("Unknown command : " + variable);
+            throw new PermErrorException("Unknown command : " + macro);
 
         } else {
             LOGGER.debug("Used macro: {} replaced with: {}", macro, rValue);
 
             return rValue;
         }
+    }
+
+    private String receivingDomain(MacroData macroData) {
+        String receivingDomain = macroData.getReceivingDomain();
+        if (receivingDomain == null) {
+            receivingDomain = "unknown";
+            List<String> dNames = dnsProbe.getLocalDomainNames();
+
+            for (int i = 0; i < dNames.size(); i++) {
+                // check if the domainname is a FQDN
+                if (SPF1Utils.checkFQDN(dNames.get(i).toString())) {
+                    receivingDomain = dNames.get(i).toString();
+                    if (macroData instanceof SPFSession) {
+                        ((SPFSession) macroData).setReceivingDomain(receivingDomain);
+                    }
+                    break;
+                }
+            }
+        }
+        return receivingDomain;
     }
 
     /**
@@ -810,13 +800,6 @@ public class MacroExpand {
         }
         splitParts.add(data.substring(start));
         return splitParts;
-    }
-
-    /**
-     * @see #subset(ArrayList, int)
-     */
-    private String subset(ArrayList<String> data) {
-        return subset(data, data.size());
     }
 
     /**
@@ -864,7 +847,7 @@ public class MacroExpand {
         }
 
         // workaround for the above descripted problem
-        return data.replaceAll("\\+", "%20");
+        return data.replace("+", "%20");
 
     }
 
