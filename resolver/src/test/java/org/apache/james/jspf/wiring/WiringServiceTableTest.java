@@ -105,4 +105,44 @@ public class WiringServiceTableTest {
             assertTrue(e.getMessage().contains("NameEnabled"));
         }
     }
+
+    public static class SubComponent extends Component {
+    }
+
+    @Test
+    public void shouldWireAnInheritedEnablingInterface() throws Exception {
+        WiringServiceTable table = new WiringServiceTable();
+        table.put(NameEnabled.class, "a");
+        SubComponent component = new SubComponent();
+
+        table.wire(component);
+
+        assertEquals("a", component.name);
+    }
+
+    @Test
+    public void shouldNotWireARemovedService() throws Exception {
+        WiringServiceTable table = new WiringServiceTable();
+        table.put(NameEnabled.class, "a");
+        table.wire(new Component());
+        table.remove(NameEnabled.class);
+        Component component = new Component();
+
+        table.wire(component);
+
+        assertNull(component.name);
+    }
+
+    @Test
+    public void shouldReportAServiceOfAnotherType() {
+        WiringServiceTable table = new WiringServiceTable();
+        table.put(NameEnabled.class, 1);
+
+        try {
+            table.wire(new Component());
+            fail("expected a WiringServiceException");
+        } catch (WiringServiceException e) {
+            assertTrue(e.getMessage().contains("NameEnabled"));
+        }
+    }
 }
