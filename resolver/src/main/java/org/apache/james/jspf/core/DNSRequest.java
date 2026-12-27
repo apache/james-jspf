@@ -46,8 +46,38 @@ public final class DNSRequest {
      */
     private final int recordType;
 
+    /**
+     * @return true for a name of labels of 1 to 63 letters, digits, "-" and "_", of at most 253 characters, with or
+     *         without a trailing dot: a valid domain name, that needs no parsing. Any other name may be valid too.
+     */
+    private static boolean isPlainHostName(String hostname) {
+        int length = hostname.length();
+        if (length == 0 || length > 253) {
+            return false;
+        }
+        int labelLength = 0;
+        for (int i = 0; i < length; i++) {
+            char c = hostname.charAt(i);
+            if (c == '.') {
+                if (labelLength == 0) {
+                    return false;
+                }
+                labelLength = 0;
+            } else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+                    || c == '-' || c == '_') {
+                labelLength++;
+                if (labelLength > 63) {
+                    return false;
+                }
+            } else {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public DNSRequest(final String hostname, final int recordType) throws NoneException {
-        if (recordType == MX || recordType == A || recordType == AAAA) {
+        if ((recordType == MX || recordType == A || recordType == AAAA) && !isPlainHostName(hostname)) {
             try {
                 Name.fromString(hostname);
             } catch (TextParseException e) {
