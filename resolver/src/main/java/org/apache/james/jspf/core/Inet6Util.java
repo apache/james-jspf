@@ -433,10 +433,21 @@ public class Inet6Util {
      * @return its 4 bytes, or null when the string is not an IPV4 address in dotted notation
      */
     static byte[] parseIPV4Address(String value) {
+        long address = parseIPV4AddressAsLong(value);
+        if (address < 0)
+            return null;
+        return new byte[] {(byte) (address >> 24), (byte) (address >> 16), (byte) (address >> 8), (byte) address};
+    }
+
+    /**
+     * @return the 32 bits of the address that parseIPV4Address reads, or -1 when the string is not an IPV4 address in
+     *         dotted notation
+     */
+    static long parseIPV4AddressAsLong(String value) {
         int length = value.length();
         if (length > 15)
-            return null;
-        byte[] bytes = new byte[4];
+            return -1;
+        long address = 0;
         int periods = 0;
         int digits = 0;
         int word = 0;
@@ -444,22 +455,22 @@ public class Inet6Util {
             char c = value.charAt(i);
             if (c == '.') {
                 if (periods == 3 || digits == 0 || word > 255)
-                    return null;
-                bytes[periods++] = (byte) word;
+                    return -1;
+                periods++;
+                address = (address << 8) | word;
                 digits = 0;
                 word = 0;
             } else {
-                int digit = Character.digit(c, 10);
+                int digit = c >= '0' && c <= '9' ? c - '0' : Character.digit(c, 10);
                 if (digit < 0 || digits == 3)
-                    return null;
+                    return -1;
                 word = word * 10 + digit;
                 digits++;
             }
         }
         if (periods != 3 || digits == 0 || word > 255)
-            return null;
-        bytes[3] = (byte) word;
-        return bytes;
+            return -1;
+        return (address << 8) | word;
     }
 
 }
