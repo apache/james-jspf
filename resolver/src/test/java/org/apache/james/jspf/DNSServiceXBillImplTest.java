@@ -118,6 +118,25 @@ public class DNSServiceXBillImplTest {
         return message;
     }
 
+    /**
+     * @return a resolver answering the TXT record of cache.example.com with the given value
+     */
+    private static AnsweringResolver txtOfCacheExampleCom(String value) throws TextParseException {
+        Message message = new Message();
+        message.getHeader().setFlag(Flags.QR);
+        message.addRecord(new TXTRecord(Name.fromString("cache.example.com."), DClass.IN, 3600L, value), Section.ANSWER);
+        return new AnsweringResolver(message.toWire());
+    }
+
+    /**
+     * Looks up the TXT record of cache.example.com as another user of dnsjava, with the default cache
+     */
+    private static Record[] lookupWithTheDefaultCache(AnsweringResolver resolver) throws TextParseException {
+        Lookup lookup = new Lookup(Name.fromString("cache.example.com."), Type.TXT);
+        lookup.setResolver(resolver);
+        return lookup.run();
+    }
+
     @Test
     public void testGetLocalDomainNames() throws UnknownHostException {
         assertFalse(new DNSServiceXBillImpl().getLocalDomainNames().isEmpty());
@@ -381,6 +400,66 @@ public class DNSServiceXBillImplTest {
 
         assertTrue(appender.list.stream()
             .anyMatch(event -> event.getFormattedMessage().startsWith("Asking AnsweringResolver for ")));
+    }
+
+    @Test(timeout = 10000)
+    public void getRecordsShouldNotUseTheAnswersOfAnotherResolver() throws Exception {
+        Lookup.getDefaultCache(DClass.IN).clearCache();
+        lookupWithTheDefaultCache(txtOfCacheExampleCom("other"));
+        AnsweringResolver resolver = txtOfCacheExampleCom("configured");
+
+        List<String> records = new DNSServiceXBillImpl(resolver).getRecords(new DNSRequest("cache.example.com", DNSRequest.TXT));
+
+        assertEquals(Collections.singletonList("configured"), records);
+        assertEquals(1, resolver.getQueries());
+    }
+
+    @Test(timeout = 10000)
+    public void getRecordsAsyncShouldNotUseTheAnswersOfAnotherResolver() throws Exception {
+        Lookup.getDefaultCache(DClass.IN).clearCache();
+        lookupWithTheDefaultCache(txtOfCacheExampleCom("other"));
+        AnsweringResolver resolver = txtOfCacheExampleCom("configured");
+
+        List<String> records = new DNSServiceXBillImpl(resolver).getRecordsAsync(new DNSRequest("cache.example.com", DNSRequest.TXT))
+            .toCompletableFuture().get(5, TimeUnit.SECONDS);
+
+        assertEquals(Collections.singletonList("configured"), records);
+        assertEquals(1, resolver.getQueries());
+    }
+
+    @Test(timeout = 10000)
+    public void getRecordsShouldNotShareTheAnswersOfACustomResolver() throws Exception {
+        Lookup.getDefaultCache(DClass.IN).clearCache();
+        new DNSServiceXBillImpl(txtOfCacheExampleCom("configured")).getRecords(new DNSRequest("cache.example.com", DNSRequest.TXT));
+        AnsweringResolver other = txtOfCacheExampleCom("other");
+
+        Record[] records = lookupWithTheDefaultCache(other);
+
+        assertEquals(1, records.length);
+        assertEquals("\"other\"", records[0].rdataToString());
+        assertEquals(1, other.getQueries());
+    }
+
+    @Test(timeout = 10000)
+    public void getRecordsShouldCacheTheAnswersOfACustomResolver() throws Exception {
+        AnsweringResolver resolver = txtOfCacheExampleCom("configured");
+        DNSServiceXBillImpl dns = new DNSServiceXBillImpl(resolver);
+
+        dns.getRecords(new DNSRequest("cache.example.com", DNSRequest.TXT));
+        List<String> records = dns.getRecords(new DNSRequest("cache.example.com", DNSRequest.TXT));
+
+        assertEquals(Collections.singletonList("configured"), records);
+        assertEquals(1, resolver.getQueries());
+    }
+
+    @Test(timeout = 10000)
+    public void getRecordsShouldKeepTheDefaultCacheForTheDefaultResolver() throws Exception {
+        Lookup.getDefaultCache(DClass.IN).clearCache();
+        lookupWithTheDefaultCache(txtOfCacheExampleCom("cached"));
+
+        List<String> records = new DNSServiceXBillImpl().getRecords(new DNSRequest("cache.example.com", DNSRequest.TXT));
+
+        assertEquals(Collections.singletonList("cached"), records);
     }
 
 }
