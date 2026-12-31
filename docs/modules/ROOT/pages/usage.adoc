@@ -178,6 +178,9 @@ SPF syncSpf = new SPF(dnsService);
 SPF asyncSpf = new SPF(dnsService, new AsynchronousSPFExecutor(dnsService));
 ----
 
+Each `DNSServiceXBillImpl` built with a `Resolver` caches the answers of its synchronous
+lookups on its own: create it once and reuse it between checks.
+
 If you already have a DNS layer of your own, implement the `DNSService` interface
 instead - it is the only contract jSPF needs in order to resolve records.
 

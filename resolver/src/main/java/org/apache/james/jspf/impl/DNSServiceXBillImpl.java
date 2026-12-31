@@ -42,6 +42,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.xbill.DNS.AAAARecord;
 import org.xbill.DNS.ARecord;
+import org.xbill.DNS.Cache;
+import org.xbill.DNS.DClass;
 import org.xbill.DNS.EDNSOption;
 import org.xbill.DNS.Lookup;
 import org.xbill.DNS.MXRecord;
@@ -313,20 +315,30 @@ public class DNSServiceXBillImpl implements DNSService {
 
     // The resolver used for the lookup
     protected Resolver resolver;
+
+    // The cache of the synchronous lookups, or null for the DNSJava static default cache
+    private final Cache cache;
     
     /**
      * Default Constructor.
-     * Uses the DNSJava static DefaultResolver
+     * Uses the DNSJava static DefaultResolver, and its static default cache
      */
     public DNSServiceXBillImpl() {
-        this(Lookup.getDefaultResolver());
+        this(Lookup.getDefaultResolver(), null);
     }
     
     /**
      * Constructor to specify a custom resolver.
+     * The answers of the synchronous lookups are cached per instance: reuse the instance to benefit
+     * from the cache.
      */
     public DNSServiceXBillImpl(Resolver resolver) {
+        this(resolver, new Cache(DClass.IN));
+    }
+
+    private DNSServiceXBillImpl(Resolver resolver, Cache cache) {
         this.resolver = resolver;
+        this.cache = cache;
         // Default record limit is 10
         this.recordLimit = 10;
     }
@@ -408,6 +420,10 @@ public class DNSServiceXBillImpl implements DNSService {
             Name name = Name.fromString(request.getHostname(), Name.root);
             Lookup query = new Lookup(name, dnsJavaType);
             query.setResolver(new BoundedResolver(resolver));
+            if (cache != null) {
+                // setCache(null) would not keep the default cache
+                query.setCache(cache);
+            }
 
             Record[] rr = run(query, name, dnsJavaType);
             int queryResult = query.getResult();
